@@ -158,12 +158,13 @@ function requestJson(url) {
 }
 
 function startServer({ env }) {
-  childProcess.spawn(process.execPath, [SERVER_SCRIPT], {
+  const child = childProcess.spawn(process.execPath, [SERVER_SCRIPT], {
     cwd: PROJECT_DIR,
     env,
     stdio: "ignore",
-    detached: false
+    detached: true
   }).unref?.();
+  return child;
 }
 
 async function isPortListening(port) {

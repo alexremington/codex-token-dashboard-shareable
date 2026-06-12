@@ -1,8 +1,46 @@
 {
   "version": 1,
   "app": "codex-token-dashboard",
-  "updatedAt": "2026-06-11T23:00:00.000Z",
+  "updatedAt": "2026-06-12T09:00:00.000Z",
   "features": [
+    {
+      "id": "codex-token-dashboard-launcher-runtime-stability",
+      "title": "Codex Token Dashboard Launcher Runtime Stability",
+      "app": "codex-token-dashboard",
+      "status": "complete",
+      "visibleUi": false,
+      "brief": "docs/features/codex-token-dashboard-launcher-runtime-stability.md",
+      "requirements": [
+        "The launcher must detach the server process so the live dashboard survives shell exit.",
+        "Restarting the dashboard must leave a listening server on the configured port after the launcher script exits.",
+        "The launcher should continue to use the current checkout's public assets and health checks."
+      ],
+      "acceptanceCriteria": [
+        "Running Restart Codex Token Dashboard.command leaves the server listening on the configured port after the command exits.",
+        "The dashboard still opens once the server is ready.",
+        "The health endpoint reports the expected app, feature, and contract versions."
+      ],
+      "fixtures": [
+        "A temporary localhost port and the current checkout's public directory."
+      ],
+      "tests": [
+        {
+          "name": "Launcher survival regression",
+          "command": "npm run check",
+          "status": "passed",
+          "evidence": "npm run check passed on 2026-06-12."
+        }
+      ],
+      "crossPlatform": {
+        "mac": "passed",
+        "windows": "passed"
+      },
+      "risks": [
+        "A non-detached launcher can lose its child server when the shell exits."
+      ],
+      "createdAt": "2026-06-12T09:00:00.000Z",
+      "updatedAt": "2026-06-12T09:25:00.000Z"
+    },
     {
       "id": "codex-token-usage-dashboard",
       "title": "Codex Token Usage Dashboard MVP",

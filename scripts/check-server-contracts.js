@@ -53,6 +53,7 @@ async function main() {
 
     await assertStaticPage(baseUrl);
     await assertCommandLaunchersExecutable();
+    await assertLauncherSurvivesShellExit();
     await assertUsageContract(baseUrl);
     await assertAnalyticsApiRequestRegression();
   } finally {
@@ -61,6 +62,43 @@ async function main() {
   }
 
   console.log("Server contract checks passed.");
+}
+
+async function assertLauncherSurvivesShellExit() {
+  const launcherPort = await getFreePort();
+  const launcherUrl = `http://127.0.0.1:${launcherPort}`;
+  const launcherProcess = childProcess.spawn(process.execPath, [path.join(PROJECT_DIR, "scripts", "launch-local-app.js")], {
+    cwd: PROJECT_DIR,
+    env: {
+      ...process.env,
+      CODEX_TOKEN_DASHBOARD_PORT: String(launcherPort),
+      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+
+  const logs = captureProcessLogs(launcherProcess);
+  let health = null;
+  try {
+    await onceExit(launcherProcess);
+    if (launcherProcess.exitCode !== 0) {
+      throw new Error(`Launcher exited with code ${launcherProcess.exitCode}.\n${logs.join("\n")}`);
+    }
+
+    health = await waitForPostExitHealth(launcherUrl, logs);
+    assertEqual(health.appId, APP_ID, "launcher health appId");
+    assertEqual(health.featureVersion, "codex-token-dashboard-v2", "launcher health featureVersion");
+    assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "launcher health apiContractVersion");
+    assertEqual(health.codexUsageDashboard, true, "launcher health codexUsageDashboard");
+    assertEqual(health.codexUsageProxy, true, "launcher health codexUsageProxy");
+  } finally {
+    if (health?.pid) {
+      await stopPid(Number(health.pid));
+    }
+    if (launcherProcess.exitCode === null) {
+      await stopProcess(launcherProcess);
+    }
+  }
 }
 
 async function assertStaticPage(baseUrl) {
@@ -172,6 +210,19 @@ async function assertAnalyticsApiRequestRegression() {
     assertEqual(report.totals.totalTokens, 22, "analytics normalized totalTokens");
   } finally {
     global.fetch = originalFetch;
+  }
+}
+
+async function waitForPostExitHealth(baseUrl, logs) {
+  for (let attempt = 1; attempt <= 40; attempt += 1) {
+    try {
+      return await requestJson(`${baseUrl}/api/health`);
+    } catch (error) {
+      if (attempt === 40) {
+        throw new Error(`Launcher did not leave a listening server at ${baseUrl}.\n${logs.join("\n")}\nLast error: ${error.message}`);
+      }
+      await delay(250);
+    }
   }
 }
 
@@ -316,6 +367,45 @@ function onceExit(processHandle) {
       return;
     }
     processHandle.once("exit", resolve);
+  });
+}
+
+async function stopPid(pid) {
+  if (!pid || !Number.isFinite(pid) || pid <= 0) return;
+  if (process.platform === "win32") {
+    childProcess.spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+    return;
+  }
+
+  try {
+    process.kill(pid, "SIGTERM");
+    await Promise.race([
+      delay(500),
+      waitForPidExit(pid)
+    ]);
+  } catch {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Ignore stale process races.
+    }
+  }
+}
+
+function waitForPidExit(pid) {
+  return new Promise((resolve) => {
+    const timer = setInterval(() => {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 100);
+    setTimeout(() => {
+      clearInterval(timer);
+      resolve();
+    }, 1500);
   });
 }
 

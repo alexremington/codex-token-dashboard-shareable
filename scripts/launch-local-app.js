@@ -178,6 +178,12 @@ async function isPortListening(port) {
 }
 
 async function stopPortProcess(port) {
+  const health = await appHealth(port);
+  if (health?.pid && Number.isFinite(Number(health.pid)) && Number(health.pid) > 0) {
+    await stopProcessByPid(Number(health.pid));
+    return;
+  }
+
   if (process.platform === "win32") {
     const pidResult = childProcess.spawnSync(
       "powershell",
@@ -197,10 +203,27 @@ async function stopPortProcess(port) {
 
   const pid = await getListeningPid(port);
   if (!pid) return;
+  await stopProcessByPid(pid);
+}
+
+async function stopProcessByPid(pid) {
   try {
+    if (process.platform === "win32") {
+      childProcess.spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+      return;
+    }
+
     process.kill(pid, "SIGTERM");
+    await Promise.race([
+      delay(500),
+      waitForPidExit(pid)
+    ]);
   } catch {
-    // Ignore stale process races.
+    try {
+      if (process.platform !== "win32") process.kill(pid, "SIGKILL");
+    } catch {
+      // Ignore stale process races.
+    }
   }
 }
 
@@ -216,6 +239,23 @@ function getListeningPid(port) {
       resolve(Number.isFinite(pid) && pid > 0 ? pid : 0);
     });
     child.on("error", () => resolve(0));
+  });
+}
+
+function waitForPidExit(pid) {
+  return new Promise((resolve) => {
+    const timer = setInterval(() => {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 100);
+    setTimeout(() => {
+      clearInterval(timer);
+      resolve();
+    }, 1500);
   });
 }
 

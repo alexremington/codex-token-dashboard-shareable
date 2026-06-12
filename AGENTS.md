@@ -6,3 +6,4 @@
 - Any user-visible bug fix should add or update a named regression assertion.
 - Keep the server-backed Codex usage proxy free of browser-side API keys.
 - Treat the dashboard as a standalone repo and keep it isolated from other apps.
+- Use the shared closeout templates in `/Users/aremington/codex-workspace/docs/CLOSEOUT-TEMPLATES.md` and keep the closeout summary, release note, commit SHA(s), and one residual-risk bullet in every handoff.

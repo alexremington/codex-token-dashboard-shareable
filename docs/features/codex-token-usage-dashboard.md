@@ -78,3 +78,10 @@ Manifest ID: codex-token-usage-dashboard
 - Playwright evidence: `npm run smoke:ui:local` passed on 2026-06-12.
 - Release pipeline evidence: handled by repo closeout and launcher/runtime contract checks.
 - Known gaps: short vs long context classification is intentionally out of scope for the MVP.
+
+## Regression Checklist
+
+- Reproduce the cutoff by loading the dashboard with a selected range that extends past `2026-04-03`.
+- Verify the `/api/codex/usage` response still contains rows after `2026-04-03` for the same range.
+- Confirm whether the browser is hiding later days because of a stale runtime, an API normalization issue, or a client-side filter/timeline regression.
+- Add or update a named smoke assertion that fails before the fix and proves the selected range renders past `2026-04-03`.

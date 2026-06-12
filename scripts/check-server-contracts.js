@@ -68,6 +68,7 @@ async function main() {
     await assertCommandLaunchersExecutable();
     await assertLauncherSurvivesShellExit(sessionRoot, dbPath);
     await assertLauncherReplacesStaleRuntime(sessionRoot, dbPath);
+    await assertLauncherIgnoresInheritedAnalyticsEnv(sessionRoot, dbPath);
     await assertUsageContract(baseUrl, sessionRoot, dbPath);
     await assertAnalyticsApiRequestRegression();
   } finally {
@@ -277,6 +278,51 @@ async function assertLauncherReplacesStaleRuntime(sessionRoot, dbPath) {
 
   if (staleLogs.length && !/stale runtime listening/.test(staleLogs.join("\n"))) {
     throw new Error(`Stale runtime server did not start as expected.\n${staleLogs.join("\n")}`);
+  }
+}
+
+async function assertLauncherIgnoresInheritedAnalyticsEnv(sessionRoot, dbPath) {
+  const pollutedPort = await getFreePort();
+  const pollutedUrl = `http://127.0.0.1:${pollutedPort}`;
+  const launcherProcess = childProcess.spawn(process.execPath, [path.join(PROJECT_DIR, "scripts", "launch-local-app.js")], {
+    cwd: PROJECT_DIR,
+    env: {
+      ...process.env,
+      CODEX_TOKEN_DASHBOARD_PORT: String(pollutedPort),
+      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1",
+      CODEX_SESSION_LOG_ROOT: sessionRoot,
+      CODEX_USAGE_DB_PATH: dbPath,
+      CODEX_USAGE_SOURCE: "auto",
+      CODEX_USAGE_WORKSPACE_ID: "not-a-uuid",
+      OPENAI_WORKSPACE_ID: "still-not-a-uuid",
+      CODEX_ANALYTICS_API_KEY: "sk-test",
+      OPENAI_API_KEY: "sk-test"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+
+  const launcherLogs = captureProcessLogs(launcherProcess);
+  let health = null;
+
+  try {
+    await onceExit(launcherProcess);
+    if (launcherProcess.exitCode !== 0) {
+      throw new Error(`Launcher exited with code ${launcherProcess.exitCode} when analytics env was polluted.\n${launcherLogs.join("\n")}`);
+    }
+
+    health = await waitForPostExitHealth(pollutedUrl, launcherLogs);
+    assertEqual(health.codexUsageSource, "session-ledger", "polluted env launcher usage source");
+
+    const report = await requestJson(`${pollutedUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-06-12`);
+    assertEqual(report.source, "session-ledger", "polluted env report source");
+    assertEqual(report.rowCount, 3, "polluted env report rowCount");
+  } finally {
+    if (health?.pid) {
+      await stopPid(Number(health.pid));
+    }
+    if (launcherProcess.exitCode === null) {
+      await stopProcess(launcherProcess);
+    }
   }
 }
 

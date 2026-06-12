@@ -36,9 +36,13 @@ async function main() {
   loadDotEnv(path.join(PROJECT_DIR, ".env"));
 
   const configuredPort = String(process.env.CODEX_TOKEN_DASHBOARD_PORT || process.env.PORT || "").trim();
+  const usageSource = String(process.env.CODEX_USAGE_SOURCE || "").trim().toLowerCase();
   const port = await selectPort({ configuredPort });
   const url = `http://127.0.0.1:${port}`;
-  const env = launchEnvironment({ port });
+  const env = launchEnvironment({
+    port,
+    preserveAnalyticsEnv: usageSource === "api"
+  });
 
   if (!(await isPortListening(port))) {
     console.log(`Starting ${APP_NAME}...`);
@@ -82,15 +86,25 @@ function loadDotEnv(filePath) {
   }
 }
 
-function launchEnvironment({ port }) {
+function launchEnvironment({ port, preserveAnalyticsEnv }) {
   const defaultPath = managedPlatform.defaultCommandPath();
-  return {
+  const env = {
     ...process.env,
     ...(defaultPath ? { PATH: defaultPath, Path: process.platform === "win32" ? defaultPath : process.env.Path } : {}),
     CODEX_TOKEN_DASHBOARD_PORT: String(port),
     PORT: String(port),
     CODEX_TOKEN_DASHBOARD_STATIC_DIR: path.join(PROJECT_DIR, "public")
   };
+
+  if (!preserveAnalyticsEnv) {
+    delete env.CODEX_USAGE_SOURCE;
+    delete env.CODEX_USAGE_WORKSPACE_ID;
+    delete env.OPENAI_WORKSPACE_ID;
+    delete env.CODEX_ANALYTICS_API_KEY;
+    delete env.OPENAI_API_KEY;
+  }
+
+  return env;
 }
 
 async function selectPort({ configuredPort }) {

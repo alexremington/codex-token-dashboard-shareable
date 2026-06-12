@@ -11,7 +11,7 @@ async function buildCodexUsageReport({
   model = "",
   bucketWidth = DEFAULT_USAGE_BUCKET_WIDTH,
   apiKey = "",
-  baseUrl = "https://api.openai.com/v1",
+  baseUrl = "https://api.chatgpt.com/v1/analytics/codex",
   fixturePath = "",
   usageSource = DEFAULT_USAGE_SOURCE
 }) {
@@ -65,29 +65,47 @@ async function readUsageFixture(fixturePath) {
 }
 
 async function fetchRemoteUsageReport({ workspaceId, startDate, endDate, model, bucketWidth, apiKey, baseUrl }) {
-  const url = new URL(`/workspaces/${encodeURIComponent(workspaceId)}/usage`, ensureTrailingSlash(baseUrl));
-  url.searchParams.set("start_date", startDate);
-  url.searchParams.set("end_date", endDate);
-  url.searchParams.set("bucket_width", bucketWidth);
+  const url = new URL(`workspaces/${encodeURIComponent(workspaceId)}/usage`, ensureTrailingSlash(baseUrl));
+  url.searchParams.set("start_time", dateToUnixSeconds(startDate, true).toString());
+  url.searchParams.set("end_time", dateToUnixSeconds(endDate, false).toString());
+  url.searchParams.set("group_by", bucketWidth === "week" ? "week" : "day");
+  url.searchParams.set("limit", "100");
+  url.searchParams.set("group", "workspace");
   if (model) url.searchParams.set("model", model);
 
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: "application/json"
+  const rows = [];
+  let nextPage = "";
+
+  for (;;) {
+    const requestUrl = new URL(url.toString());
+    if (nextPage) requestUrl.searchParams.set("page", nextPage);
+
+    const response = await fetch(requestUrl, {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json"
+      }
+    });
+
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`Codex usage request failed: HTTP ${response.status}: ${text}`);
     }
-  });
 
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Codex usage request failed: HTTP ${response.status}: ${text}`);
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch (error) {
+      throw new Error(`Codex usage response was not valid JSON: ${error.message}`);
+    }
+
+    rows.push(...extractUsageRows(payload));
+    const pageInfo = extractPageInfo(payload);
+    if (!pageInfo.hasMore || !pageInfo.nextPage) break;
+    nextPage = pageInfo.nextPage;
   }
 
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new Error(`Codex usage response was not valid JSON: ${error.message}`);
-  }
+  return { rows };
 }
 
 function normalizeCodexUsagePayload(payload, context = {}) {
@@ -96,8 +114,8 @@ function normalizeCodexUsagePayload(payload, context = {}) {
   const totals = sumUsageRows(normalizedRows);
   const modelTotals = aggregateByField(normalizedRows, "model");
   const scopeTotals = aggregateByField(normalizedRows, "scopeLabel");
-  const availableModels = uniqueSorted(normalizedRows.map((row) => row.model).filter(Boolean));
-  const availableScopes = uniqueSorted(normalizedRows.map((row) => row.scopeType).filter(Boolean));
+  const availableModels = uniqueSorted(rows.map((row) => normalizeUsageRow(row).model).filter(Boolean));
+  const availableScopes = uniqueSorted(rows.map((row) => normalizeUsageRow(row).scopeType).filter(Boolean));
 
   return {
     ok: true,
@@ -119,14 +137,25 @@ function normalizeCodexUsagePayload(payload, context = {}) {
 
 function extractUsageRows(payload) {
   if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload.rows)) return payload.rows;
   if (Array.isArray(payload.data)) return payload.data;
+  if (Array.isArray(payload.page?.rows)) return payload.page.rows;
+  if (Array.isArray(payload.page?.data)) return payload.page.data;
   if (Array.isArray(payload.items)) return payload.items;
   if (Array.isArray(payload.buckets)) return payload.buckets;
   if (Array.isArray(payload.results)) return payload.results;
   if (Array.isArray(payload.usage)) return payload.usage;
   if (Array.isArray(payload.records)) return payload.records;
   return [];
+}
+
+function extractPageInfo(payload) {
+  const page = payload?.page && typeof payload.page === "object" ? payload.page : payload;
+  return {
+    hasMore: Boolean(page?.has_more ?? page?.hasMore),
+    nextPage: firstString(page?.next_page, page?.nextPage)
+  };
 }
 
 function aggregateUsageRows(rows, context) {
@@ -298,6 +327,12 @@ function normalizeDateString(value, fallback) {
   return parsed.toISOString().slice(0, 10);
 }
 
+function dateToUnixSeconds(dateString, inclusiveStart) {
+  const normalized = normalizeDateString(dateString, DEFAULT_USAGE_START_DATE);
+  const offsetMs = inclusiveStart ? 0 : 24 * 60 * 60 * 1000;
+  return Math.floor((new Date(`${normalized}T00:00:00Z`).getTime() + offsetMs) / 1000);
+}
+
 function firstString(...values) {
   for (const value of values) {
     const text = String(value || "").trim();
@@ -337,55 +372,55 @@ function buildDefaultUsageFixture() {
         scopeType: "workspace",
         scopeId: "workspace-001",
         scopeLabel: "POLITICO Workspace",
-        model: "gpt-5.4",
-        inputTokens: 1200,
-        cachedInputTokens: 320,
-        outputTokens: 480,
-        totalTokens: 2000
+        model: "gpt-5.5 xfast",
+        inputTokens: 1500,
+        cachedInputTokens: 300,
+        outputTokens: 700,
+        totalTokens: 2500
       },
       {
         date: "2026-04-01",
         scopeType: "workspace",
         scopeId: "workspace-001",
         scopeLabel: "POLITICO Workspace",
-        model: "gpt-4.1-mini",
-        inputTokens: 420,
-        cachedInputTokens: 80,
-        outputTokens: 160,
-        totalTokens: 660
+        model: "gpt-5.4 medium",
+        inputTokens: 900,
+        cachedInputTokens: 200,
+        outputTokens: 350,
+        totalTokens: 1450
       },
       {
         date: "2026-04-02",
-        scopeType: "workspace",
-        scopeId: "workspace-001",
-        scopeLabel: "POLITICO Workspace",
-        model: "gpt-5.4",
-        inputTokens: 1400,
-        cachedInputTokens: 260,
-        outputTokens: 540,
-        totalTokens: 2200
+        scopeType: "user",
+        scopeId: "user-001",
+        scopeLabel: "Jane Doe",
+        model: "gpt-5.4 mini medium",
+        inputTokens: 700,
+        cachedInputTokens: 140,
+        outputTokens: 260,
+        totalTokens: 1100
       },
       {
         date: "2026-04-02",
-        scopeType: "workspace",
-        scopeId: "workspace-001",
-        scopeLabel: "POLITICO Workspace",
-        model: "gpt-4.1-mini",
-        inputTokens: 500,
-        cachedInputTokens: 120,
-        outputTokens: 150,
-        totalTokens: 770
+        scopeType: "user",
+        scopeId: "user-001",
+        scopeLabel: "Jane Doe",
+        model: "gpt-5.4 mini low",
+        inputTokens: 650,
+        cachedInputTokens: 130,
+        outputTokens: 240,
+        totalTokens: 1020
       },
       {
         date: "2026-04-03",
         scopeType: "workspace",
         scopeId: "workspace-001",
         scopeLabel: "POLITICO Workspace",
-        model: "gpt-5.4",
-        inputTokens: 900,
-        cachedInputTokens: 200,
-        outputTokens: 430,
-        totalTokens: 1530
+        model: "gpt-5.4 medium",
+        inputTokens: 800,
+        cachedInputTokens: 180,
+        outputTokens: 320,
+        totalTokens: 1300
       }
     ]
   };

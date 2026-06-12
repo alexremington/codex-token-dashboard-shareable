@@ -6,55 +6,55 @@ function codexUsageDashboardSmokeFixture() {
         scopeType: "workspace",
         scopeId: "workspace-001",
         scopeLabel: "POLITICO Workspace",
-        model: "gpt-5.4",
-        inputTokens: 1200,
-        cachedInputTokens: 320,
-        outputTokens: 480,
-        totalTokens: 2000
+        model: "gpt-5.5 xfast",
+        inputTokens: 1500,
+        cachedInputTokens: 300,
+        outputTokens: 700,
+        totalTokens: 2500
       },
       {
         date: "2026-04-01",
         scopeType: "workspace",
         scopeId: "workspace-001",
         scopeLabel: "POLITICO Workspace",
-        model: "gpt-4.1-mini",
-        inputTokens: 420,
-        cachedInputTokens: 80,
-        outputTokens: 160,
-        totalTokens: 660
+        model: "gpt-5.4 medium",
+        inputTokens: 900,
+        cachedInputTokens: 200,
+        outputTokens: 350,
+        totalTokens: 1450
       },
       {
         date: "2026-04-02",
-        scopeType: "workspace",
-        scopeId: "workspace-001",
-        scopeLabel: "POLITICO Workspace",
-        model: "gpt-5.4",
-        inputTokens: 1400,
-        cachedInputTokens: 260,
-        outputTokens: 540,
-        totalTokens: 2200
+        scopeType: "user",
+        scopeId: "user-001",
+        scopeLabel: "Jane Doe",
+        model: "gpt-5.4 mini medium",
+        inputTokens: 700,
+        cachedInputTokens: 140,
+        outputTokens: 260,
+        totalTokens: 1100
       },
       {
         date: "2026-04-02",
-        scopeType: "workspace",
-        scopeId: "workspace-001",
-        scopeLabel: "POLITICO Workspace",
-        model: "gpt-4.1-mini",
-        inputTokens: 500,
-        cachedInputTokens: 120,
-        outputTokens: 150,
-        totalTokens: 770
+        scopeType: "user",
+        scopeId: "user-001",
+        scopeLabel: "Jane Doe",
+        model: "gpt-5.4 mini low",
+        inputTokens: 650,
+        cachedInputTokens: 130,
+        outputTokens: 240,
+        totalTokens: 1020
       },
       {
         date: "2026-04-03",
         scopeType: "workspace",
         scopeId: "workspace-001",
         scopeLabel: "POLITICO Workspace",
-        model: "gpt-5.4",
-        inputTokens: 900,
-        cachedInputTokens: 200,
-        outputTokens: 430,
-        totalTokens: 1530
+        model: "gpt-5.4 medium",
+        inputTokens: 800,
+        cachedInputTokens: 180,
+        outputTokens: 320,
+        totalTokens: 1300
       }
     ]
   };

@@ -54,6 +54,7 @@ async function main() {
     await assertStaticPage(baseUrl);
     await assertCommandLaunchersExecutable();
     await assertUsageContract(baseUrl);
+    await assertAnalyticsApiRequestRegression();
   } finally {
     await stopProcess(serverProcess);
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
@@ -72,19 +73,106 @@ async function assertStaticPage(baseUrl) {
 async function assertUsageContract(baseUrl) {
   const report = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03`);
   assertEqual(report.rowCount, 5, "usage rowCount");
-  assertEqual(report.totals.inputTokens, 4420, "usage inputTokens");
-  assertEqual(report.totals.cachedInputTokens, 980, "usage cachedInputTokens");
-  assertEqual(report.totals.outputTokens, 1760, "usage outputTokens");
-  assertEqual(report.totals.totalTokens, 7160, "usage totalTokens");
-  assertEqual(report.availableModels.length, 2, "usage availableModels");
+  assertEqual(report.totals.inputTokens, 4550, "usage inputTokens");
+  assertEqual(report.totals.cachedInputTokens, 950, "usage cachedInputTokens");
+  assertEqual(report.totals.outputTokens, 1870, "usage outputTokens");
+  assertEqual(report.totals.totalTokens, 7370, "usage totalTokens");
+  assertEqual(report.availableModels.length, 4, "usage availableModels");
+  assertEqual(report.availableScopes.length, 2, "usage availableScopes");
   assertEqual(report.rows[0].date, "2026-04-01", "usage first row date");
 
-  const filtered = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03&model=gpt-5.4`);
-  assertEqual(filtered.rowCount, 3, "filtered rowCount");
-  assertEqual(filtered.totals.totalTokens, 5730, "filtered totalTokens");
+  const filtered = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03&model=gpt-5.4%20medium`);
+  assertEqual(filtered.rowCount, 2, "filtered rowCount");
+  assertEqual(filtered.totals.totalTokens, 2750, "filtered totalTokens");
 
   const empty = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03&model=does-not-exist`);
   assertEqual(empty.rowCount, 0, "empty filtered rowCount");
+}
+
+async function assertAnalyticsApiRequestRegression() {
+  const originalFetch = global.fetch;
+  const requests = [];
+  const pages = [
+    {
+      page: {
+        rows: [
+          {
+            date: "2026-04-01",
+            scopeType: "workspace",
+            scopeId: "workspace-001",
+            scopeLabel: "POLITICO Workspace",
+            model: "gpt-5.5 xfast",
+            inputTokens: 10,
+            cachedInputTokens: 2,
+            outputTokens: 3,
+            totalTokens: 15
+          }
+        ],
+        has_more: true,
+        next_page: "page-2"
+      }
+    },
+    {
+      page: {
+        rows: [
+          {
+            date: "2026-04-02",
+            scopeType: "user",
+            scopeId: "user-001",
+            scopeLabel: "Jane Doe",
+            model: "gpt-5.4 mini medium",
+            inputTokens: 4,
+            cachedInputTokens: 1,
+            outputTokens: 2,
+            totalTokens: 7
+          }
+        ],
+        has_more: false,
+        next_page: ""
+      }
+    }
+  ];
+
+  global.fetch = async (url) => {
+    requests.push(String(url));
+    const payload = pages[requests.length - 1] || pages[pages.length - 1];
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(payload)
+    };
+  };
+
+  try {
+    const { buildCodexUsageReport } = require("../server/codex-usage");
+    const report = await buildCodexUsageReport({
+      workspaceId: "workspace-123",
+      startDate: "2026-04-01",
+      endDate: "2026-04-03",
+      usageSource: "api",
+      apiKey: "test-key"
+    });
+
+    assertEqual(requests.length, 2, "analytics pagination request count");
+
+    const firstRequest = new URL(requests[0]);
+    assertEqual(firstRequest.origin + firstRequest.pathname, "https://api.chatgpt.com/v1/analytics/codex/workspaces/workspace-123/usage", "analytics request path");
+    assertEqual(firstRequest.searchParams.get("start_time"), "1775001600", "analytics start_time");
+    assertEqual(firstRequest.searchParams.get("end_time"), "1775260800", "analytics end_time");
+    assertEqual(firstRequest.searchParams.get("group_by"), "day", "analytics group_by");
+    assertEqual(firstRequest.searchParams.get("limit"), "100", "analytics limit");
+    assertEqual(firstRequest.searchParams.get("group"), "workspace", "analytics group");
+    assertEqual(firstRequest.searchParams.get("page"), null, "analytics first page token");
+
+    const secondRequest = new URL(requests[1]);
+    assertEqual(secondRequest.searchParams.get("page"), "page-2", "analytics next page token");
+    assertEqual(report.rowCount, 2, "analytics normalized rowCount");
+    assertEqual(report.availableModels.length, 2, "analytics normalized availableModels");
+    assertEqual(report.availableScopes.length, 2, "analytics normalized availableScopes");
+    assertEqual(report.totals.totalTokens, 22, "analytics normalized totalTokens");
+  } finally {
+    global.fetch = originalFetch;
+  }
 }
 
 async function assertCommandLaunchersExecutable() {

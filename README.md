@@ -39,7 +39,7 @@ npm run setup:playwright
 - `CODEX_USAGE_SOURCE=api` forces live API mode.
 - `CODEX_USAGE_WORKSPACE_ID` or `OPENAI_WORKSPACE_ID` sets the workspace id.
 - `CODEX_ANALYTICS_API_KEY` or `OPENAI_API_KEY` provides bearer authentication.
-- `CODEX_ANALYTICS_BASE_URL` overrides the OpenAI API base URL.
+- `CODEX_ANALYTICS_BASE_URL` overrides the Analytics API base URL.
 - `CODEX_USAGE_FIXTURE_PATH` pins the dashboard to a local JSON fixture.
 
 ## Scope

@@ -45,28 +45,61 @@ async function assertDashboardLoaded(page) {
 
   const rows = await page.locator("#usageDailyList .usage-day-row").count();
   const modelRows = await page.locator("#usageModelRows .usage-model-row").count();
-  if (rows !== 3) throw new Error(`Expected 3 daily rows, got ${rows}`);
+  if (rows !== 2) throw new Error(`Expected 2 daily rows, got ${rows}`);
   if (modelRows !== 2) throw new Error(`Expected 2 model rows, got ${modelRows}`);
 
-  await assertSummaryValue(page, "total", 7160);
+  await assertSelectOptions(page, "#usageModelSelect", [
+    "All models",
+    "gpt-5.4 medium",
+    "gpt-5.4 mini low",
+    "gpt-5.4 mini medium",
+    "gpt-5.5 xfast"
+  ]);
+  await assertSelectOptions(page, "#usageScopeSelect", ["Users", "Workspace"]);
+  const scopeVisible = await page.locator("#usageScopeControl").isVisible();
+  if (!scopeVisible) {
+    throw new Error("Expected the Scope control to be visible when both scope types are present.");
+  }
+
+  await assertSummaryValue(page, "total", 5250);
+
+  await page.locator("#usageScopeSelect").selectOption("user");
+  await page.waitForTimeout(100);
+  const userRows = await page.locator("#usageDailyList .usage-day-row").count();
+  if (userRows !== 1) {
+    throw new Error(`Expected 1 daily row after switching to user scope, got ${userRows}`);
+  }
+  await assertSummaryValue(page, "total", 2120);
+
+  await page.locator("#usageScopeSelect").selectOption("workspace");
+  await page.waitForTimeout(100);
 }
 
 async function assertFiltersWork(page) {
-  await page.locator("#usageModelSelect").selectOption("gpt-5.4");
+  await page.locator("#usageModelSelect").selectOption("gpt-5.4 medium");
   await page.waitForTimeout(100);
   let rows = await page.locator("#usageDailyList .usage-day-row").count();
-  if (rows !== 3) {
-    throw new Error(`Expected 3 daily rows after model filter, got ${rows}`);
+  if (rows !== 2) {
+    throw new Error(`Expected 2 daily rows after model filter, got ${rows}`);
   }
-  await assertSummaryValue(page, "total", 5730);
+  await assertSummaryValue(page, "total", 2750);
 
   await page.getByLabel("End date").fill("2026-04-02");
   await page.waitForTimeout(200);
   rows = await page.locator("#usageDailyList .usage-day-row").count();
-  if (rows !== 2) {
-    throw new Error(`Expected 2 daily rows after date filter, got ${rows}`);
+  if (rows !== 1) {
+    throw new Error(`Expected 1 daily row after date filter, got ${rows}`);
   }
-  await assertSummaryValue(page, "total", 4200);
+  await assertSummaryValue(page, "total", 1450);
+
+  await assertSelectOptions(page, "#usageModelSelect", [
+    "All models",
+    "gpt-5.4 medium",
+    "gpt-5.4 mini low",
+    "gpt-5.4 mini medium",
+    "gpt-5.5 xfast"
+  ]);
+  await assertSelectOptions(page, "#usageScopeSelect", ["Users", "Workspace"]);
 }
 
 async function assertSummaryValue(page, key, expected) {
@@ -74,5 +107,14 @@ async function assertSummaryValue(page, key, expected) {
   const actual = Number(String(text || "").replace(/[^\d]/g, ""));
   if (actual !== expected) {
     throw new Error(`Expected summary ${key} to be ${expected}, got ${text}`);
+  }
+}
+
+async function assertSelectOptions(page, selector, expectedTexts) {
+  const actualTexts = await page.locator(selector).evaluate((element) => Array.from(element.options).map((option) => option.textContent.trim()));
+  const expectedSet = [...expectedTexts].sort();
+  const actualSet = [...actualTexts].sort();
+  if (expectedSet.length !== actualSet.length || expectedSet.some((value, index) => value !== actualSet[index])) {
+    throw new Error(`Unexpected select options for ${selector}: ${JSON.stringify(actualTexts)}`);
   }
 }

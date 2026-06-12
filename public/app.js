@@ -80,8 +80,6 @@ async function loadReport() {
     const url = new URL("/api/codex/usage", window.location.origin);
     url.searchParams.set("startDate", startDate);
     url.searchParams.set("endDate", endDate);
-    if (model) url.searchParams.set("model", model);
-    if (scope) url.searchParams.set("scope", scope);
 
     const response = await fetch(url, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));

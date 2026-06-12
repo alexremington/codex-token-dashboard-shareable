@@ -38,6 +38,12 @@ async function assertDashboardLoaded(page) {
     throw new Error(`Unexpected dashboard title: ${title}`);
   }
 
+  const loadingStateVisible = await page.locator("#usageLoadingState").isVisible();
+  const errorStateVisible = await page.locator("#usageErrorState").isVisible();
+  if (loadingStateVisible || errorStateVisible) {
+    throw new Error("Expected loading and error states to remain hidden after the dashboard loads.");
+  }
+
   const startDate = await page.locator("#usageStartDate").inputValue();
   if (startDate !== "2026-04-01") {
     throw new Error(`Expected the dashboard to start at 2026-04-01, got ${startDate}`);

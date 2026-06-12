@@ -15,6 +15,7 @@ Manifest ID: codex-token-usage-dashboard
 - Default the dashboard to a daily view beginning on 2026-04-01.
 - Show token usage broken out by `input`, `cached input`, `output`, and `model`.
 - Support an optional model filter and a grouped or drilldown model view.
+- Default the scope view to an aggregate `All scopes` view so the selected date range includes every available day before the user drills into workspace or user data.
 - Normalize the returned data so the dashboard can render workspace-wide usage and future per-user rows without changing the view model.
 - Expand the daily visualization into a continuous date timeline that fills missing days with zero-value buckets.
 - Label daily buckets in UTC so the displayed day does not shift backward in negative-offset time zones.
@@ -25,6 +26,7 @@ Manifest ID: codex-token-usage-dashboard
 - The dashboard loads a daily Codex usage view that begins on April 1, 2026.
 - The dashboard shows separate values for input, cached input, and output tokens.
 - The dashboard can filter the rendered data by model.
+- The dashboard defaults to an aggregate scope view and still lets the user drill into workspace or user data.
 - The dashboard renders a continuous day-by-day timeline for the selected date range, including zero-value buckets for missing days.
 - The first visible label for the April 1 bucket remains `Apr 1` in UTC-based formatting.
 - The dashboard keeps the Scope and Model controls populated from the full normalized usage dataset, even when a filter is already active.

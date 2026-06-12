@@ -15,6 +15,7 @@
         "Default the dashboard to a daily view beginning on 2026-04-01.",
         "Show token usage broken out by input, cached input, output, and model.",
         "Support an optional model filter and a grouped or drilldown model view.",
+        "Default the scope view to an aggregate all-scopes view so the selected date range includes user-only days before drilldown.",
         "Normalize the returned data so the dashboard can render workspace-wide usage and future per-user rows without changing the view model.",
         "Keep the MVP focused on the documented usage source; do not infer unsupported fields."
       ],
@@ -22,6 +23,7 @@
         "The dashboard loads a daily Codex usage view that begins on April 1, 2026.",
         "The dashboard shows separate values for input, cached input, and output tokens.",
         "The dashboard can filter the rendered data by model.",
+        "The dashboard defaults to an aggregate scope view and still lets the user drill into workspace or user data.",
         "The dashboard renders a continuous stacked timeline across the selected date range and fills missing days with zero-value buckets.",
         "The first visible label for the April 1 bucket remains Apr 1 in UTC-based formatting.",
         "The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.",

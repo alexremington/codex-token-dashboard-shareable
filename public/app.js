@@ -38,7 +38,7 @@ const state = {
   loading: false,
   error: "",
   modelFilter: "",
-  scopeFilter: "workspace"
+  scopeFilter: "all"
 };
 
 els.usageStartDate.value = DEFAULT_START_DATE;
@@ -73,7 +73,6 @@ async function loadReport() {
   const startDate = normalizeDateInput(els.usageStartDate.value, DEFAULT_START_DATE);
   const endDate = normalizeDateInput(els.usageEndDate.value, todayDateString());
   const model = state.modelFilter;
-  const scope = state.scopeFilter;
 
   state.loading = true;
   state.error = "";
@@ -117,8 +116,9 @@ function populateControls(report) {
   els.usageModelSelect.value = selectedModel && modelOptions.includes(selectedModel) ? selectedModel : "";
   state.modelFilter = els.usageModelSelect.value;
 
-  const scopeOptions = ["workspace", ...report.availableScopes.filter((scope) => scope !== "workspace")];
-  if (scopeOptions.length > 1) {
+  const availableScopes = [...new Set(report.availableScopes.filter(Boolean))];
+  const scopeOptions = ["all", "workspace", ...availableScopes.filter((scope) => scope !== "workspace")];
+  if (availableScopes.length > 1) {
     els.usageScopeControl.hidden = false;
     els.usageScopeSelect.replaceChildren(
       ...scopeOptions.map((value) => {
@@ -128,11 +128,11 @@ function populateControls(report) {
         return option;
       })
     );
-    if (!scopeOptions.includes(state.scopeFilter)) state.scopeFilter = "workspace";
+    if (!scopeOptions.includes(state.scopeFilter)) state.scopeFilter = "all";
     els.usageScopeSelect.value = state.scopeFilter;
   } else {
     els.usageScopeControl.hidden = true;
-    state.scopeFilter = "workspace";
+    state.scopeFilter = "all";
   }
 }
 
@@ -148,7 +148,7 @@ function renderReport() {
   const maxModelTotal = modelRows.reduce((max, row) => Math.max(max, row.totalTokens), 0) || 1;
 
   els.usageSourcePill.textContent = `Source: ${report.source === "api" ? "live API" : "fixture"}`;
-  els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate}`;
+  els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate}${state.scopeFilter === "all" ? " · All scopes" : ` · ${scopeLabel(state.scopeFilter)}`}`;
   els.usageIntro.textContent = report.source === "api"
     ? "Live analytics are normalized on the server so the browser only sees a compact daily usage model."
     : "Fixture-backed analytics keep the dashboard deterministic for smoke coverage and local development.";
@@ -253,8 +253,9 @@ function updateEmptyState(isEmpty) {
 function updateRangeMetadata(report, rowCount, modelCount) {
   els.usageIntro.dataset.rowCount = String(rowCount);
   els.usageIntro.dataset.modelCount = String(modelCount);
-  if (report.scopeTotals?.length) {
-    els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate} · ${report.scopeTotals[0].scopeLabel}`;
+  if (state.scopeFilter !== "all" && report.scopeTotals?.length) {
+    const selectedScope = report.scopeTotals.find((entry) => entry.scopeType === state.scopeFilter);
+    els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate} · ${selectedScope?.scopeLabel || scopeLabel(state.scopeFilter)}`;
   }
 }
 
@@ -306,6 +307,7 @@ function normalizeReport(payload, { startDate, endDate }) {
 function filterRows(rows, modelFilter, scopeFilter) {
   return rows.filter((row) => {
     if (modelFilter && row.model !== modelFilter) return false;
+    if (scopeFilter === "all") return true;
     if (scopeFilter && row.scopeType !== scopeFilter) return false;
     return true;
   });
@@ -460,6 +462,7 @@ function addUtcDays(date, days) {
 }
 
 function scopeLabel(value) {
+  if (value === "all") return "All scopes";
   return value === "user" ? "Users" : "Workspace";
 }
 

@@ -46,7 +46,7 @@ async function main() {
   try {
     const health = await waitForHealth(baseUrl, logs);
     assertEqual(health.appId, APP_ID, "health appId");
-    assertEqual(health.featureVersion, "codex-token-dashboard-v1", "health featureVersion");
+    assertEqual(health.featureVersion, "codex-token-dashboard-v2", "health featureVersion");
     assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "health apiContractVersion");
     assertEqual(health.codexUsageDashboard, true, "health codexUsageDashboard");
     assertEqual(health.codexUsageProxy, true, "health codexUsageProxy");

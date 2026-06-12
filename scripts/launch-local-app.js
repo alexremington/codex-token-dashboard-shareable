@@ -11,7 +11,7 @@ const APP_ID = "codex-token-dashboard";
 const APP_NAME = "Codex Token Dashboard";
 const SERVER_SCRIPT = path.join("server", "server.js");
 const PORT_CANDIDATES = [5195, 5196, 5197, 5198, 5199, 5200];
-const EXPECTED_FEATURE_VERSION = "codex-token-dashboard-v1";
+const EXPECTED_FEATURE_VERSION = "codex-token-dashboard-v2";
 const REQUIRED_HEALTH = {
   appId: APP_ID,
   featureVersion: EXPECTED_FEATURE_VERSION,

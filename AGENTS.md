@@ -7,4 +7,4 @@
 - Keep the server-backed Codex usage proxy free of browser-side API keys.
 - Treat the dashboard as a standalone repo and keep it isolated from other apps.
 - Use the shared closeout templates in `/Users/aremington/codex-workspace/docs/CLOSEOUT-TEMPLATES.md` and keep the closeout summary, release note, commit SHA(s), and one residual-risk bullet in every handoff.
-- Any local Beads state should remain ignored and untracked rather than committed as release content.
+- Any local Beads state should remain ignored and untracked rather than committed as release content. Prefer the shared helper in `/Users/aremington/codex-workspace/scripts/bd-with-shared-beads.sh` and the storage convention in `/Users/aremington/codex-workspace/docs/BEADS-STORAGE.md`.

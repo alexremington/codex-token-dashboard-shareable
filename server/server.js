@@ -5,10 +5,15 @@ const fs = require("node:fs/promises");
 const http = require("node:http");
 const path = require("node:path");
 const { URL } = require("node:url");
+
+const ROOT_DIR = path.resolve(__dirname, "..");
+const CANONICAL_ROOT_DIR = path.resolve("/Users/aremington/codex-workspace/apps/codex-token-dashboard");
+
+assertCanonicalCheckout(ROOT_DIR);
+
 const { createCodexSessionStore, DEFAULT_SESSION_ROOT } = require("./codex-session-ledger");
 const { buildRuntimeFingerprint, getCheckoutIdentity } = require("../scripts/runtime-fingerprint");
 
-const ROOT_DIR = path.resolve(__dirname, "..");
 loadDotEnv(path.join(ROOT_DIR, ".env"));
 
 const PUBLIC_DIR = path.resolve(process.env.CODEX_TOKEN_DASHBOARD_STATIC_DIR || path.join(ROOT_DIR, "public"));
@@ -65,6 +70,15 @@ async function main() {
   server.listen(PORT, HOST, () => {
     console.log(`Codex Token Dashboard running at http://${HOST}:${PORT}`);
   });
+}
+
+function assertCanonicalCheckout(rootDir) {
+  if (rootDir === CANONICAL_ROOT_DIR) return;
+
+  throw new Error(
+    `This server only runs from the canonical checkout at ${CANONICAL_ROOT_DIR}. ` +
+    `Current checkout: ${rootDir}.`
+  );
 }
 
 async function handleRequest(request, response) {

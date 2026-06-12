@@ -69,6 +69,8 @@ async function main() {
     await assertLauncherSurvivesShellExit(sessionRoot, dbPath);
     await assertLauncherReplacesStaleRuntime(sessionRoot, dbPath);
     await assertLauncherIgnoresInheritedAnalyticsEnv(sessionRoot, dbPath);
+    await assertLauncherRejectsNonCanonicalCheckout();
+    await assertServerRejectsNonCanonicalCheckout();
     await assertUsageContract(baseUrl, sessionRoot, dbPath);
     await assertAnalyticsApiRequestRegression();
   } finally {
@@ -323,6 +325,51 @@ async function assertLauncherIgnoresInheritedAnalyticsEnv(sessionRoot, dbPath) {
     if (launcherProcess.exitCode === null) {
       await stopProcess(launcherProcess);
     }
+  }
+}
+
+async function assertLauncherRejectsNonCanonicalCheckout() {
+  const tempCheckout = await fs.mkdtemp(path.join(tempDir, "launcher-copy-"));
+  const copiedLauncher = path.join(tempCheckout, "launch-local-app.js");
+  await fs.copyFile(path.join(PROJECT_DIR, "scripts", "launch-local-app.js"), copiedLauncher);
+
+  const result = childProcess.spawnSync(process.execPath, [copiedLauncher], {
+    cwd: tempCheckout,
+    env: {
+      ...process.env,
+      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1"
+    },
+    encoding: "utf8"
+  });
+
+  if (result.status === 0) {
+    throw new Error("Expected a copied launcher to reject a non-canonical checkout, but it exited successfully.");
+  }
+
+  const output = `${result.stdout || ""}\n${result.stderr || ""}`;
+  if (!output.includes("This launcher only runs from the canonical checkout")) {
+    throw new Error(`Copied launcher did not report the canonical checkout guard.\n${output}`);
+  }
+}
+
+async function assertServerRejectsNonCanonicalCheckout() {
+  const tempCheckout = await fs.mkdtemp(path.join(tempDir, "server-copy-"));
+  const copiedServer = path.join(tempCheckout, "server.js");
+  await fs.copyFile(path.join(PROJECT_DIR, "server", "server.js"), copiedServer);
+
+  const result = childProcess.spawnSync(process.execPath, [copiedServer], {
+    cwd: tempCheckout,
+    env: process.env,
+    encoding: "utf8"
+  });
+
+  if (result.status === 0) {
+    throw new Error("Expected a copied server to reject a non-canonical checkout, but it exited successfully.");
+  }
+
+  const output = `${result.stdout || ""}\n${result.stderr || ""}`;
+  if (!output.includes("This server only runs from the canonical checkout")) {
+    throw new Error(`Copied server did not report the canonical checkout guard.\n${output}`);
   }
 }
 

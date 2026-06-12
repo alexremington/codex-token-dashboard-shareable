@@ -4,15 +4,20 @@ const childProcess = require("node:child_process");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
-const managedPlatform = require("../vendor/managed-app/scripts/platform");
-const { buildRuntimeFingerprint, getCheckoutIdentity } = require("./runtime-fingerprint");
 
 const PROJECT_DIR = path.resolve(__dirname, "..");
+const CANONICAL_PROJECT_DIR = path.resolve("/Users/aremington/codex-workspace/apps/codex-token-dashboard");
 const APP_ID = "codex-token-dashboard";
 const APP_NAME = "Codex Token Dashboard";
 const SERVER_SCRIPT = path.join("server", "server.js");
 const PORT_CANDIDATES = [5195, 5196, 5197, 5198, 5199, 5200];
 const EXPECTED_FEATURE_VERSION = "codex-token-dashboard-v3";
+
+assertCanonicalCheckout(PROJECT_DIR);
+
+const managedPlatform = require("../vendor/managed-app/scripts/platform");
+const { buildRuntimeFingerprint, getCheckoutIdentity } = require("./runtime-fingerprint");
+
 const CHECKOUT_IDENTITY = getCheckoutIdentity(PROJECT_DIR);
 const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
   featureVersion: EXPECTED_FEATURE_VERSION,
@@ -61,6 +66,15 @@ async function main() {
   await waitForReady({ port });
   console.log(`Opening ${url}`);
   managedPlatform.openUrl(url, { noOpen: process.env.CODEX_TOKEN_DASHBOARD_NO_OPEN === "1" });
+}
+
+function assertCanonicalCheckout(projectDir) {
+  if (projectDir === CANONICAL_PROJECT_DIR) return;
+
+  throw new Error(
+    `This launcher only runs from the canonical checkout at ${CANONICAL_PROJECT_DIR}. ` +
+    `Current checkout: ${projectDir}.`
+  );
 }
 
 function loadDotEnv(filePath) {

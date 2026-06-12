@@ -45,6 +45,7 @@ npm run setup:playwright
 - `CODEX_ANALYTICS_BASE_URL` overrides the Analytics API base URL.
 - `CODEX_USAGE_FIXTURE_PATH` can point at a JSONL session-log tree or a legacy JSON fixture for tests.
 - The launchers clear inherited Analytics API credentials and workspace ids unless `CODEX_USAGE_SOURCE=api` is set explicitly, so the dashboard stays on the local session-ledger path by default.
+- The launcher and server entrypoints only run from the canonical workspace checkout at `/Users/aremington/codex-workspace/apps/codex-token-dashboard`; stale OneDrive copies will fail fast instead of starting a competing runtime.
 
 The dashboard ingests session logs automatically on startup and continues rescanning on a short interval. Use the Refresh button to force a manual rescan.
 

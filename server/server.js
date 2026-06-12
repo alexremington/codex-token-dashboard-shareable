@@ -6,6 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { URL } = require("node:url");
 const { buildCodexUsageReport } = require("./codex-usage");
+const { buildRuntimeFingerprint, getCheckoutIdentity } = require("../scripts/runtime-fingerprint");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 loadDotEnv(path.join(ROOT_DIR, ".env"));
@@ -21,6 +22,11 @@ const CODEX_ANALYTICS_API_KEY = String(process.env.CODEX_ANALYTICS_API_KEY || pr
 const CODEX_USAGE_WORKSPACE_ID = String(process.env.CODEX_USAGE_WORKSPACE_ID || process.env.OPENAI_WORKSPACE_ID || "").trim();
 const CODEX_USAGE_FIXTURE_PATH = String(process.env.CODEX_USAGE_FIXTURE_PATH || "").trim();
 const CODEX_USAGE_SOURCE = String(process.env.CODEX_USAGE_SOURCE || "auto").trim().toLowerCase();
+const CHECKOUT_IDENTITY = getCheckoutIdentity(ROOT_DIR);
+const RUNTIME_STATE = buildRuntimeFingerprint({
+  featureVersion: FEATURE_VERSION,
+  checkoutIdentity: CHECKOUT_IDENTITY
+});
 
 main().catch((error) => {
   console.error(error);
@@ -48,6 +54,8 @@ async function handleRequest(request, response) {
       appId: APP_ID,
       featureVersion: FEATURE_VERSION,
       apiContractVersion: API_CONTRACT_VERSION,
+      runtimeFingerprint: RUNTIME_STATE.runtimeFingerprint,
+      checkoutIdentity: RUNTIME_STATE.checkoutIdentity,
       codexUsageDashboard: true,
       codexUsageProxy: true,
       staticAssetRoot: Boolean(process.env.CODEX_TOKEN_DASHBOARD_STATIC_DIR),

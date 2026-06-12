@@ -5,6 +5,7 @@ const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 const managedPlatform = require("../vendor/managed-app/scripts/platform");
+const { buildRuntimeFingerprint, getCheckoutIdentity } = require("./runtime-fingerprint");
 
 const PROJECT_DIR = path.resolve(__dirname, "..");
 const APP_ID = "codex-token-dashboard";
@@ -12,10 +13,16 @@ const APP_NAME = "Codex Token Dashboard";
 const SERVER_SCRIPT = path.join("server", "server.js");
 const PORT_CANDIDATES = [5195, 5196, 5197, 5198, 5199, 5200];
 const EXPECTED_FEATURE_VERSION = "codex-token-dashboard-v2";
+const CHECKOUT_IDENTITY = getCheckoutIdentity(PROJECT_DIR);
+const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
+  featureVersion: EXPECTED_FEATURE_VERSION,
+  checkoutIdentity: CHECKOUT_IDENTITY
+});
 const REQUIRED_HEALTH = {
   appId: APP_ID,
   featureVersion: EXPECTED_FEATURE_VERSION,
   apiContractVersion: "codex-token-dashboard-usage-contract-v1",
+  runtimeFingerprint: EXPECTED_RUNTIME_STATE.runtimeFingerprint,
   codexUsageDashboard: true,
   codexUsageProxy: true
 };
@@ -105,6 +112,7 @@ async function appReady(port) {
     health.appId === REQUIRED_HEALTH.appId &&
     health.featureVersion === REQUIRED_HEALTH.featureVersion &&
     health.apiContractVersion === REQUIRED_HEALTH.apiContractVersion &&
+    health.runtimeFingerprint === REQUIRED_HEALTH.runtimeFingerprint &&
     health.codexUsageDashboard === REQUIRED_HEALTH.codexUsageDashboard &&
     health.codexUsageProxy === REQUIRED_HEALTH.codexUsageProxy
   );

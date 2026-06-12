@@ -1,7 +1,7 @@
 {
   "version": 1,
   "app": "codex-token-dashboard",
-  "updatedAt": "2026-06-12T09:00:00.000Z",
+  "updatedAt": "2026-06-12T13:28:16.000Z",
   "features": [
     {
       "id": "codex-token-dashboard-launcher-runtime-stability",
@@ -13,12 +13,14 @@
       "requirements": [
         "The launcher must detach the server process so the live dashboard survives shell exit.",
         "Restarting the dashboard must leave a listening server on the configured port after the launcher script exits.",
-        "The launcher should continue to use the current checkout's public assets and health checks."
+        "The launcher should continue to use the current checkout's public assets and health checks.",
+        "The health endpoint must expose a runtime fingerprint derived from the current feature version and checkout identity.",
+        "The restart launcher must detect a stale runtime on the selected port, stop it, and relaunch the current checkout instead of opening old code."
       ],
       "acceptanceCriteria": [
         "Running Restart Codex Token Dashboard.command leaves the server listening on the configured port after the command exits.",
         "The dashboard still opens once the server is ready.",
-        "The health endpoint reports the expected app, feature, and contract versions."
+        "The health endpoint reports the expected app, feature, contract, and runtime fingerprint versions."
       ],
       "fixtures": [
         "A temporary localhost port and the current checkout's public directory."
@@ -36,10 +38,11 @@
         "windows": "passed"
       },
       "risks": [
-        "A non-detached launcher can lose its child server when the shell exits."
+        "A non-detached launcher can lose its child server when the shell exits.",
+        "A stale runtime on the same port can silently open old code unless the launcher checks the runtime fingerprint."
       ],
       "createdAt": "2026-06-12T09:00:00.000Z",
-      "updatedAt": "2026-06-12T09:25:00.000Z"
+      "updatedAt": "2026-06-12T13:28:16.000Z"
     },
     {
       "id": "codex-token-usage-dashboard",

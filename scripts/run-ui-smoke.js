@@ -7,6 +7,7 @@ const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { codexUsageDashboardSmokeFixture } = require("../tests/fixtures/codex-usage-dashboard");
+const { buildRuntimeFingerprint, getCheckoutIdentity } = require("./runtime-fingerprint");
 
 const PROJECT_DIR = path.resolve(__dirname, "..");
 const SERVER_SCRIPT = path.join("server", "server.js");
@@ -16,6 +17,10 @@ const URL_ENV = "CODEX_TOKEN_DASHBOARD_URL";
 const READY_PATH = "/api/health";
 const READY_ATTEMPTS = 80;
 const READY_DELAY_MS = 250;
+const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
+  featureVersion: "codex-token-dashboard-v2",
+  checkoutIdentity: getCheckoutIdentity(PROJECT_DIR)
+});
 
 let serverProcess = null;
 let smokeStagingDir = "";
@@ -51,6 +56,10 @@ async function main() {
 
   try {
     await waitForReady(baseUrl, serverProcess, serverLogs);
+    const health = await requestJson(`${baseUrl}${READY_PATH}`);
+    if (health.runtimeFingerprint !== EXPECTED_RUNTIME_STATE.runtimeFingerprint) {
+      throw new Error(`Unexpected runtime fingerprint from ${READY_PATH}: ${JSON.stringify(health)}`);
+    }
     const smokeExitCode = await runCommand(process.execPath, ["tests/playwright-smoke.js"], {
       ...process.env,
       [URL_ENV]: baseUrl

@@ -7,12 +7,18 @@ const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { codexUsageDashboardSmokeFixture } = require("../tests/fixtures/codex-usage-dashboard");
+const { buildRuntimeFingerprint, getCheckoutIdentity } = require("./runtime-fingerprint");
 
 const PROJECT_DIR = path.resolve(__dirname, "..");
 const SERVER_SCRIPT = path.join("server", "server.js");
 const PUBLIC_DIR = path.join(PROJECT_DIR, "public");
 const APP_ID = "codex-token-dashboard";
 const API_CONTRACT_VERSION = "codex-token-dashboard-usage-contract-v1";
+const CHECKOUT_IDENTITY = getCheckoutIdentity(PROJECT_DIR);
+const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
+  featureVersion: "codex-token-dashboard-v2",
+  checkoutIdentity: CHECKOUT_IDENTITY
+});
 
 let serverProcess = null;
 let tempDir = "";
@@ -48,12 +54,14 @@ async function main() {
     assertEqual(health.appId, APP_ID, "health appId");
     assertEqual(health.featureVersion, "codex-token-dashboard-v2", "health featureVersion");
     assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "health apiContractVersion");
+    assertEqual(health.runtimeFingerprint, EXPECTED_RUNTIME_STATE.runtimeFingerprint, "health runtimeFingerprint");
     assertEqual(health.codexUsageDashboard, true, "health codexUsageDashboard");
     assertEqual(health.codexUsageProxy, true, "health codexUsageProxy");
 
     await assertStaticPage(baseUrl);
     await assertCommandLaunchersExecutable();
     await assertLauncherSurvivesShellExit();
+    await assertLauncherReplacesStaleRuntime();
     await assertUsageContract(baseUrl);
     await assertAnalyticsApiRequestRegression();
   } finally {
@@ -89,6 +97,7 @@ async function assertLauncherSurvivesShellExit() {
     assertEqual(health.appId, APP_ID, "launcher health appId");
     assertEqual(health.featureVersion, "codex-token-dashboard-v2", "launcher health featureVersion");
     assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "launcher health apiContractVersion");
+    assertEqual(health.runtimeFingerprint, EXPECTED_RUNTIME_STATE.runtimeFingerprint, "launcher health runtimeFingerprint");
     assertEqual(health.codexUsageDashboard, true, "launcher health codexUsageDashboard");
     assertEqual(health.codexUsageProxy, true, "launcher health codexUsageProxy");
   } finally {
@@ -98,6 +107,90 @@ async function assertLauncherSurvivesShellExit() {
     if (launcherProcess.exitCode === null) {
       await stopProcess(launcherProcess);
     }
+  }
+}
+
+async function assertLauncherReplacesStaleRuntime() {
+  const stalePort = await getFreePort();
+  const staleProcess = childProcess.spawn(
+    process.execPath,
+    ["-e", `
+      const http = require("node:http");
+      const port = Number(process.env.PORT);
+      const server = http.createServer((request, response) => {
+        if (request.url === "/api/health") {
+          response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          response.end(JSON.stringify({
+            ok: true,
+            appId: "codex-token-dashboard",
+            featureVersion: "codex-token-dashboard-v1",
+            apiContractVersion: "codex-token-dashboard-usage-contract-v0",
+            runtimeFingerprint: "stale-runtime-fingerprint",
+            checkoutIdentity: { rootDir: "/stale", gitHead: "stale" },
+            codexUsageDashboard: true,
+            codexUsageProxy: true,
+            pid: process.pid,
+            port
+          }));
+          return;
+        }
+        response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        response.end("stale runtime");
+      });
+      server.listen(port, "127.0.0.1", () => {
+        console.log("stale runtime listening on " + port);
+      });
+    `],
+    {
+      cwd: PROJECT_DIR,
+      env: {
+        ...process.env,
+        PORT: String(stalePort)
+      },
+      stdio: ["ignore", "pipe", "pipe"]
+    }
+  );
+
+  const staleLogs = captureProcessLogs(staleProcess);
+  const launcherProcess = childProcess.spawn(process.execPath, [path.join(PROJECT_DIR, "scripts", "launch-local-app.js")], {
+    cwd: PROJECT_DIR,
+    env: {
+      ...process.env,
+      CODEX_TOKEN_DASHBOARD_PORT: String(stalePort),
+      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  const launcherLogs = captureProcessLogs(launcherProcess);
+  let health = null;
+
+  try {
+    await onceExit(launcherProcess);
+    if (launcherProcess.exitCode !== 0) {
+      throw new Error(`Launcher exited with code ${launcherProcess.exitCode}.\n${launcherLogs.join("\n")}`);
+    }
+
+    health = await waitForPostExitHealth(`http://127.0.0.1:${stalePort}`, launcherLogs);
+    assertEqual(health.appId, APP_ID, "stale runtime launcher health appId");
+    assertEqual(health.featureVersion, "codex-token-dashboard-v2", "stale runtime launcher health featureVersion");
+    assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "stale runtime launcher health apiContractVersion");
+    assertEqual(health.runtimeFingerprint, EXPECTED_RUNTIME_STATE.runtimeFingerprint, "stale runtime launcher health runtimeFingerprint");
+    assertEqual(health.codexUsageDashboard, true, "stale runtime launcher health codexUsageDashboard");
+    assertEqual(health.codexUsageProxy, true, "stale runtime launcher health codexUsageProxy");
+  } finally {
+    if (health?.pid) {
+      await stopPid(Number(health.pid));
+    }
+    if (launcherProcess.exitCode === null) {
+      await stopProcess(launcherProcess);
+    }
+    if (staleProcess.exitCode === null) {
+      await stopProcess(staleProcess);
+    }
+  }
+
+  if (staleLogs.length && !/stale runtime listening/.test(staleLogs.join("\n"))) {
+    throw new Error(`Stale runtime server did not start as expected.\n${staleLogs.join("\n")}`);
   }
 }
 
@@ -111,6 +204,9 @@ async function assertStaticPage(baseUrl) {
 async function assertUsageContract(baseUrl) {
   const report = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-05-17`);
   assertEqual(report.rowCount, 9, "usage rowCount");
+  if (!report.rows.some((row) => row.date > "2026-04-03")) {
+    throw new Error(`Expected usage rows after 2026-04-03, got ${JSON.stringify(report.rows.map((row) => row.date))}`);
+  }
   assertEqual(report.totals.inputTokens, 7690, "usage inputTokens");
   assertEqual(report.totals.cachedInputTokens, 1670, "usage cachedInputTokens");
   assertEqual(report.totals.outputTokens, 3240, "usage outputTokens");

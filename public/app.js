@@ -1,12 +1,14 @@
-const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "short",
-  day: "numeric"
+  day: "numeric",
+  timeZone: "UTC"
 });
 
 const NUMBER_FORMATTER = new Intl.NumberFormat(undefined);
 const TOKEN_FORMATTER = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const DEFAULT_START_DATE = "2026-04-01";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const els = {
   refreshButton: document.getElementById("refreshButton"),
@@ -20,7 +22,8 @@ const els = {
   usageScopeSelect: document.getElementById("usageScopeSelect"),
   usageSummaryCards: document.getElementById("usageSummaryCards"),
   usageRowCount: document.getElementById("usageRowCount"),
-  usageDailyList: document.getElementById("usageDailyList"),
+  usageDailyScroll: document.getElementById("usageDailyScroll"),
+  usageDailyTimeline: document.getElementById("usageDailyTimeline"),
   usageEmptyState: document.getElementById("usageEmptyState"),
   usageErrorState: document.getElementById("usageErrorState"),
   usageErrorMessage: document.getElementById("usageErrorMessage"),
@@ -138,7 +141,7 @@ function renderReport() {
   if (!report) return;
 
   const visibleRows = filterRows(report.rows, state.modelFilter, state.scopeFilter);
-  const dailyRows = groupDailyRows(visibleRows);
+  const dailyRows = buildDailyTimeline(visibleRows, report.startDate, report.endDate);
   const modelRows = groupModelRows(visibleRows);
   const totals = sumRows(visibleRows);
   const maxDailyTotal = dailyRows.reduce((max, row) => Math.max(max, row.totalTokens), 0) || 1;
@@ -150,11 +153,11 @@ function renderReport() {
     ? "Live analytics are normalized on the server so the browser only sees a compact daily usage model."
     : "Fixture-backed analytics keep the dashboard deterministic for smoke coverage and local development.";
 
-  els.usageRowCount.textContent = `${NUMBER_FORMATTER.format(visibleRows.length)} normalized rows`;
+  els.usageRowCount.textContent = `${NUMBER_FORMATTER.format(dailyRows.length)} day bucket${dailyRows.length === 1 ? "" : "s"}`;
   els.usageModelCount.textContent = `${NUMBER_FORMATTER.format(modelRows.length)} models`;
 
   renderSummaryCards(totals, dailyRows.length, modelRows.length, report);
-  renderDailyRows(dailyRows, maxDailyTotal);
+  renderDailyTimeline(dailyRows, maxDailyTotal);
   renderModelRows(modelRows, maxModelTotal);
   updateEmptyState(visibleRows.length === 0);
   updateRangeMetadata(report, visibleRows.length, modelRows.length);
@@ -183,34 +186,24 @@ function renderSummaryCards(totals, dayCount, modelCount, report) {
   );
 }
 
-function renderDailyRows(rows, maxTotal) {
-  els.usageDailyList.replaceChildren(
+function renderDailyTimeline(rows, maxTotal) {
+  els.usageDailyTimeline.replaceChildren(
     ...rows.map((row) => {
-      const rowWidth = Math.max(8, Math.round((row.totalTokens / maxTotal) * 100));
-      const rowShare = Math.max(1, row.totalTokens);
       const article = document.createElement("article");
-      article.className = "usage-day-row";
+      article.className = "usage-day-bucket";
       article.dataset.date = row.date;
-      article.dataset.model = row.model;
-      article.dataset.scopeType = row.scopeType;
-      const segments = buildSegments(row, rowShare);
-      const metrics = [
-        `Input ${formatTokens(row.inputTokens)}`,
-        `Cached ${formatTokens(row.cachedInputTokens)}`,
-        `Output ${formatTokens(row.outputTokens)}`
-      ].join(" · ");
+      article.dataset.totalTokens = String(row.totalTokens);
+      article.dataset.hasData = String(Boolean(row.hasData));
+      const barHeight = row.totalTokens > 0 ? Math.max(8, Math.round((row.totalTokens / maxTotal) * 100)) : 0;
+      const segments = row.totalTokens > 0 ? buildSegments(row) : "";
       article.innerHTML = `
-        <div class="usage-day-label">
+        <div class="usage-day-total">${escapeHtml(formatTokens(row.totalTokens))}</div>
+        <div class="usage-day-bar-shell" aria-hidden="true">
+          <div class="usage-day-bar ${row.totalTokens === 0 ? "is-empty" : ""}" style="height: ${barHeight}%">${segments}</div>
+        </div>
+        <div class="usage-day-axis">
           <strong>${escapeHtml(formatDate(row.date))}</strong>
-          <span>${escapeHtml(row.model)}${row.scopeType === "user" ? ` · ${escapeHtml(row.scopeLabel)}` : ""}</span>
-        </div>
-        <div class="usage-bar-track">
-          <div class="usage-bar" aria-hidden="true" style="width: ${rowWidth}%">${segments}</div>
-          <div class="usage-bar-meta">${escapeHtml(metrics)}</div>
-        </div>
-        <div class="usage-model-stats">
-          <span class="usage-metric">${formatTokens(row.totalTokens)} total</span>
-          <span class="usage-metric">${percentOfRow(row.inputTokens, row.totalTokens)} input</span>
+          <span>${row.hasData ? `${formatTokens(row.rowCount)} row${row.rowCount === 1 ? "" : "s"}` : "No usage"}</span>
         </div>
       `;
       return article;
@@ -251,7 +244,7 @@ function renderModelRows(rows, maxTotal) {
 }
 
 function updateEmptyState(isEmpty) {
-  els.usageDailyList.hidden = isEmpty;
+  els.usageDailyTimeline.hidden = false;
   els.usageModelRows.hidden = isEmpty;
   els.usageEmptyState.hidden = !isEmpty;
   els.usageErrorState.hidden = true;
@@ -281,7 +274,7 @@ function showError(error) {
   els.usageErrorMessage.textContent = state.error;
   els.usageErrorState.hidden = false;
   els.usageEmptyState.hidden = true;
-  els.usageDailyList.hidden = true;
+  els.usageDailyTimeline.hidden = true;
   els.usageModelRows.hidden = true;
   updateLoadingState();
 }
@@ -318,7 +311,7 @@ function filterRows(rows, modelFilter, scopeFilter) {
   });
 }
 
-function groupDailyRows(rows) {
+function buildDailyTimeline(rows, startDate, endDate) {
   const dayMap = new Map();
   for (const row of rows) {
     const key = row.date;
@@ -328,24 +321,43 @@ function groupDailyRows(rows) {
       cachedInputTokens: 0,
       outputTokens: 0,
       totalTokens: 0,
+      rowCount: 0,
       models: new Set(),
-      scopeType: row.scopeType,
-      scopeLabel: row.scopeLabel
+      hasData: false
     };
     current.inputTokens += row.inputTokens;
     current.cachedInputTokens += row.cachedInputTokens;
     current.outputTokens += row.outputTokens;
     current.totalTokens += row.totalTokens;
+    current.rowCount += 1;
     current.models.add(row.model);
-    if (current.scopeType !== row.scopeType) current.scopeType = "workspace";
+    current.hasData = true;
     dayMap.set(key, current);
   }
-  return [...dayMap.values()]
-    .sort((left, right) => left.date.localeCompare(right.date))
-    .map((row) => ({
-      ...row,
-      models: [...row.models].sort()
-    }));
+
+  const start = parseUtcDateKey(startDate) || parseUtcDateKey(DEFAULT_START_DATE);
+  const end = parseUtcDateKey(endDate) || parseUtcDateKey(todayDateString());
+  if (!start || !end) return [];
+
+  const first = start <= end ? start : end;
+  const last = start <= end ? end : start;
+  const timeline = [];
+
+  for (let cursor = new Date(first.getTime()); cursor <= last; cursor = addUtcDays(cursor, 1)) {
+    const key = formatIsoDate(cursor);
+    const current = dayMap.get(key);
+    timeline.push({
+      date: key,
+      inputTokens: current?.inputTokens || 0,
+      cachedInputTokens: current?.cachedInputTokens || 0,
+      outputTokens: current?.outputTokens || 0,
+      totalTokens: current?.totalTokens || 0,
+      rowCount: current?.rowCount || 0,
+      hasData: Boolean(current)
+    });
+  }
+
+  return timeline;
 }
 
 function groupModelRows(rows) {
@@ -384,7 +396,8 @@ function sumRows(rows) {
   });
 }
 
-function buildSegments(row, rowTotal) {
+function buildSegments(row) {
+  const rowTotal = Math.max(1, row.totalTokens);
   const inputWidth = Math.max(0, Math.round((row.inputTokens / rowTotal) * 100));
   const cachedWidth = Math.max(0, Math.round((row.cachedInputTokens / rowTotal) * 100));
   const outputWidth = Math.max(0, Math.round((row.outputTokens / rowTotal) * 100));
@@ -408,21 +421,42 @@ function formatTokens(value) {
 }
 
 function formatDate(value) {
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return value;
+  const date = parseUtcDateKey(value);
+  if (!date) return value;
   return DATE_FORMATTER.format(date);
 }
 
 function normalizeDateInput(value, fallback) {
   const text = String(value || "").trim();
   if (!text) return fallback;
-  const parsed = new Date(text);
-  if (Number.isNaN(parsed.getTime())) return fallback;
-  return parsed.toISOString().slice(0, 10);
+  const parsed = parseUtcDateKey(text);
+  if (!parsed) return fallback;
+  return formatIsoDate(parsed);
 }
 
 function todayDateString() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function parseUtcDateKey(value) {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (match) {
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    if (!Number.isNaN(date.getTime())) return date;
+  }
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+}
+
+function formatIsoDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function addUtcDays(date, days) {
+  return new Date(date.getTime() + days * DAY_MS);
 }
 
 function scopeLabel(value) {

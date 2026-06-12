@@ -49,10 +49,27 @@ async function assertDashboardLoaded(page) {
     throw new Error(`Expected the dashboard to start at 2026-04-01, got ${startDate}`);
   }
 
-  const rows = await page.locator("#usageDailyList .usage-day-row").count();
+  await page.getByLabel("End date").fill("2026-04-03");
+  await page.waitForFunction(() => {
+    const pill = document.querySelector("#usageRangePill");
+    return String(pill?.textContent || "").includes("2026-04-03");
+  }, null, { timeout: 10000 });
+
+  const rows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
   const modelRows = await page.locator("#usageModelRows .usage-model-row").count();
-  if (rows !== 2) throw new Error(`Expected 2 daily rows, got ${rows}`);
+  if (rows !== 3) throw new Error(`Expected 3 daily buckets, got ${rows}`);
   if (modelRows !== 2) throw new Error(`Expected 2 model rows, got ${modelRows}`);
+
+  const firstLabel = await page.locator("#usageDailyTimeline .usage-day-axis strong").first().textContent();
+  if (!String(firstLabel || "").includes("Apr 1") || String(firstLabel || "").includes("Mar 31")) {
+    throw new Error(`Expected UTC label for the first bucket to stay on Apr 1, got ${firstLabel}`);
+  }
+
+  const missingDayBucket = page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]');
+  const missingDayTotal = await missingDayBucket.getAttribute("data-total-tokens");
+  if (missingDayTotal !== "0") {
+    throw new Error(`Expected the missing day bucket to stay at zero, got ${missingDayTotal}`);
+  }
 
   await assertSelectOptions(page, "#usageModelSelect", [
     "All models",
@@ -70,10 +87,18 @@ async function assertDashboardLoaded(page) {
   await assertSummaryValue(page, "total", 5250);
 
   await page.locator("#usageScopeSelect").selectOption("user");
-  await page.waitForTimeout(100);
-  const userRows = await page.locator("#usageDailyList .usage-day-row").count();
-  if (userRows !== 1) {
-    throw new Error(`Expected 1 daily row after switching to user scope, got ${userRows}`);
+  await page.waitForFunction(() => {
+    const bucket = document.querySelector('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]');
+    return bucket?.getAttribute("data-total-tokens") === "2120";
+  }, null, { timeout: 10000 });
+  const userRows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
+  if (userRows !== 3) {
+    throw new Error(`Expected 3 daily buckets after switching to user scope, got ${userRows}`);
+  }
+  const userMissingDay = await page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-01"]').getAttribute("data-total-tokens");
+  const userActiveDay = await page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]').getAttribute("data-total-tokens");
+  if (userMissingDay !== "0" || userActiveDay !== "2120") {
+    throw new Error(`Expected the user scope timeline to keep zero buckets and the Apr 2 total, got ${userMissingDay}, ${userActiveDay}`);
   }
   await assertSummaryValue(page, "total", 2120);
 
@@ -84,17 +109,24 @@ async function assertDashboardLoaded(page) {
 async function assertFiltersWork(page) {
   await page.locator("#usageModelSelect").selectOption("gpt-5.4 medium");
   await page.waitForTimeout(100);
-  let rows = await page.locator("#usageDailyList .usage-day-row").count();
-  if (rows !== 2) {
-    throw new Error(`Expected 2 daily rows after model filter, got ${rows}`);
+  let rows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
+  if (rows !== 3) {
+    throw new Error(`Expected 3 daily buckets after model filter, got ${rows}`);
   }
   await assertSummaryValue(page, "total", 2750);
 
   await page.getByLabel("End date").fill("2026-04-02");
-  await page.waitForTimeout(200);
-  rows = await page.locator("#usageDailyList .usage-day-row").count();
-  if (rows !== 1) {
-    throw new Error(`Expected 1 daily row after date filter, got ${rows}`);
+  await page.waitForFunction(() => {
+    const pill = document.querySelector("#usageRangePill");
+    return String(pill?.textContent || "").includes("2026-04-02");
+  }, null, { timeout: 10000 });
+  rows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
+  if (rows !== 2) {
+    throw new Error(`Expected 2 daily buckets after date filter, got ${rows}`);
+  }
+  const zeroBucket = await page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]').getAttribute("data-total-tokens");
+  if (zeroBucket !== "0") {
+    throw new Error(`Expected the filtered-out day to remain zero in the continuous timeline, got ${zeroBucket}`);
   }
   await assertSummaryValue(page, "total", 1450);
 

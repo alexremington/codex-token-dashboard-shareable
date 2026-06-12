@@ -16,6 +16,8 @@ Manifest ID: codex-token-usage-dashboard
 - Show token usage broken out by `input`, `cached input`, `output`, and `model`.
 - Support an optional model filter and a grouped or drilldown model view.
 - Normalize the returned data so the dashboard can render workspace-wide usage and future per-user rows without changing the view model.
+- Expand the daily visualization into a continuous date timeline that fills missing days with zero-value buckets.
+- Label daily buckets in UTC so the displayed day does not shift backward in negative-offset time zones.
 - Keep the MVP focused on the documented usage source; do not infer unsupported fields.
 
 ## Acceptance Criteria
@@ -23,6 +25,8 @@ Manifest ID: codex-token-usage-dashboard
 - The dashboard loads a daily Codex usage view that begins on April 1, 2026.
 - The dashboard shows separate values for input, cached input, and output tokens.
 - The dashboard can filter the rendered data by model.
+- The dashboard renders a continuous day-by-day timeline for the selected date range, including zero-value buckets for missing days.
+- The first visible label for the April 1 bucket remains `Apr 1` in UTC-based formatting.
 - The dashboard keeps the Scope and Model controls populated from the full normalized usage dataset, even when a filter is already active.
 - The dashboard does not show the loading and error states at the same time.
 - The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.
@@ -31,10 +35,10 @@ Manifest ID: codex-token-usage-dashboard
 
 ## Hume Design Direction
 
-- Minimalist, high-contrast, accessible direction: use a compact analytics workspace with clear summary cards, a readable daily chart, and a small model breakdown table.
+- Minimalist, high-contrast, accessible direction: use a compact analytics workspace with clear summary cards, a scrollable stacked daily timeline, and a small model breakdown table.
 - Required visible states: loading, empty, error, populated daily usage, and filtered usage.
 - Controls and interaction pattern: use standard date inputs and a model select; keep the controls visible without introducing a crowded toolbar.
-- Whitespace, no-overlap, and scroll criteria: all labels and chart rows must remain readable at common desktop widths and on mobile; if content exceeds the viewport, the page must provide a clear scroll path.
+- Whitespace, no-overlap, and scroll criteria: all labels and chart buckets must remain readable at common desktop widths and on mobile; if content exceeds the viewport, the chart area must provide a clear horizontal scroll path.
 - Keyboard, focus, and contrast criteria: every control must be keyboard reachable, with visible focus rings and readable text contrast in both the chart and the summary blocks.
 - Desktop success criteria: the daily chart, model breakdown, and totals fit without clipped content at 1440 px wide.
 - Mobile success criteria: the page stacks cleanly, keeps controls reachable, and never hides primary content below a non-scrollable container.
@@ -48,7 +52,7 @@ Manifest ID: codex-token-usage-dashboard
 ## Test Plan
 
 - Unit or contract checks: `npm run check` must cover the new server route and normalization logic, including the date-range start and token-category totals.
-- Targeted Playwright assertions: smoke should verify the dashboard loads, shows the April 1, 2026 start date, renders token breakdown rows, keeps the full Scope and Model option sets visible, and applies a model filter without duplicating totals.
+- Targeted Playwright assertions: smoke should verify the dashboard loads, shows the April 1, 2026 start date, renders a continuous stacked daily timeline, keeps the full Scope and Model option sets visible, and applies a model filter without duplicating totals.
 - Cross-platform checks: confirm the dashboard remains a normal browser page on macOS and Windows, with no platform-specific file paths or launcher behavior.
 - Manual checks: open the dashboard, change the model filter, verify the chart and summary update, and confirm the page still scrolls cleanly when the usage list grows.
 

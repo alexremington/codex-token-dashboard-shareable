@@ -22,13 +22,15 @@
         "The dashboard loads a daily Codex usage view that begins on April 1, 2026.",
         "The dashboard shows separate values for input, cached input, and output tokens.",
         "The dashboard can filter the rendered data by model.",
+        "The dashboard renders a continuous stacked timeline across the selected date range and fills missing days with zero-value buckets.",
+        "The first visible label for the April 1 bucket remains Apr 1 in UTC-based formatting.",
         "The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.",
         "The dashboard does not invent short-context or long-context values when the source API does not provide them.",
         "The data fetch path is server-backed so the API key stays out of browser code."
       ],
       "humeDesign": {
         "reviewed": true,
-        "notes": "Compact analytics page with a clear date-range header, summary cards, a daily stacked usage chart, and a small model breakdown table. Keep the dashboard as a standalone repo."
+        "notes": "Compact analytics page with a clear date-range header, summary cards, a scrollable stacked daily timeline, and a small model breakdown table. Keep the dashboard as a standalone repo."
       },
       "fixtures": [
         "A deterministic Codex usage payload with at least daily rows from 2026-04-01 onward, at least two models, and token totals for input, cached input, and output.",

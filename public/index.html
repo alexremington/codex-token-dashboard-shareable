@@ -69,7 +69,9 @@
             <span><i class="swatch swatch-cached" aria-hidden="true"></i> Cached input</span>
             <span><i class="swatch swatch-output" aria-hidden="true"></i> Output</span>
           </div>
-          <div id="usageDailyList" class="usage-daily-list"></div>
+          <div class="usage-chart-scroll" id="usageDailyScroll" aria-label="Daily usage timeline">
+            <div id="usageDailyTimeline" class="usage-daily-timeline"></div>
+          </div>
           <div class="state state-empty" id="usageEmptyState" hidden>
             <strong>No usage data for this filter</strong>
             <span>Try a wider date range or clear the model filter.</span>

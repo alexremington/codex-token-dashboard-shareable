@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+
+const childProcess = require("node:child_process");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
+const { codexUsageDashboardSmokeFixture } = require("../tests/fixtures/codex-usage-dashboard");
+
+const PROJECT_DIR = path.resolve(__dirname, "..");
+const SERVER_SCRIPT = path.join("server", "server.js");
+const PUBLIC_DIR = path.join(PROJECT_DIR, "public");
+const APP_ID = "codex-token-dashboard";
+const API_CONTRACT_VERSION = "codex-token-dashboard-usage-contract-v1";
+
+let serverProcess = null;
+let tempDir = "";
+
+main().catch((error) => {
+  console.error(error.message || error);
+  process.exitCode = 1;
+});
+
+async function main() {
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "codex-token-dashboard-contracts-"));
+  const fixturePath = path.join(tempDir, "codex-usage-dashboard.json");
+  await fs.writeFile(fixturePath, JSON.stringify(codexUsageDashboardSmokeFixture(), null, 2));
+
+  serverProcess = childProcess.spawn(process.execPath, [SERVER_SCRIPT], {
+    cwd: PROJECT_DIR,
+    env: {
+      ...process.env,
+      HOST: "127.0.0.1",
+      PORT: String(port),
+      CODEX_TOKEN_DASHBOARD_STATIC_DIR: PUBLIC_DIR,
+      CODEX_USAGE_SOURCE: "fixture",
+      CODEX_USAGE_FIXTURE_PATH: fixturePath
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+
+  const logs = captureProcessLogs(serverProcess);
+  try {
+    const health = await waitForHealth(baseUrl, logs);
+    assertEqual(health.appId, APP_ID, "health appId");
+    assertEqual(health.featureVersion, "codex-token-dashboard-v1", "health featureVersion");
+    assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "health apiContractVersion");
+    assertEqual(health.codexUsageDashboard, true, "health codexUsageDashboard");
+    assertEqual(health.codexUsageProxy, true, "health codexUsageProxy");
+
+    await assertStaticPage(baseUrl);
+    await assertUsageContract(baseUrl);
+  } finally {
+    await stopProcess(serverProcess);
+    if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  console.log("Server contract checks passed.");
+}
+
+async function assertStaticPage(baseUrl) {
+  const response = await requestText(`${baseUrl}/`);
+  if (response.statusCode !== 200 || !response.body.includes("Codex Token Dashboard") || !response.body.includes("app.js")) {
+    throw new Error(`Static page contract failed: HTTP ${response.statusCode}: ${response.body}`);
+  }
+}
+
+async function assertUsageContract(baseUrl) {
+  const report = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03`);
+  assertEqual(report.rowCount, 5, "usage rowCount");
+  assertEqual(report.totals.inputTokens, 4420, "usage inputTokens");
+  assertEqual(report.totals.cachedInputTokens, 980, "usage cachedInputTokens");
+  assertEqual(report.totals.outputTokens, 1760, "usage outputTokens");
+  assertEqual(report.totals.totalTokens, 7160, "usage totalTokens");
+  assertEqual(report.availableModels.length, 2, "usage availableModels");
+  assertEqual(report.rows[0].date, "2026-04-01", "usage first row date");
+
+  const filtered = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03&model=gpt-5.4`);
+  assertEqual(filtered.rowCount, 3, "filtered rowCount");
+  assertEqual(filtered.totals.totalTokens, 5730, "filtered totalTokens");
+
+  const empty = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03&model=does-not-exist`);
+  assertEqual(empty.rowCount, 0, "empty filtered rowCount");
+}
+
+function assertEqual(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`${label} mismatch: expected ${expected}, got ${actual}`);
+  }
+}
+
+function captureProcessLogs(processHandle) {
+  const lines = [];
+  const append = (streamName, chunk) => {
+    const text = String(chunk || "");
+    for (const line of text.split(/\r?\n/).filter(Boolean)) {
+      lines.push(`[server ${streamName}] ${line}`);
+      if (lines.length > 120) lines.shift();
+    }
+  };
+  processHandle.stdout.on("data", (chunk) => append("stdout", chunk));
+  processHandle.stderr.on("data", (chunk) => append("stderr", chunk));
+  return lines;
+}
+
+async function waitForHealth(baseUrl, logs) {
+  for (let attempt = 1; attempt <= 40; attempt += 1) {
+    if (serverProcess.exitCode !== null) {
+      throw new Error(`Server exited before readiness.\n${logs.join("\n")}`);
+    }
+
+    try {
+      return await requestJson(`${baseUrl}/api/health`);
+    } catch (error) {
+      if (attempt === 40) {
+        throw new Error(`Server did not become ready at ${baseUrl}.\n${logs.join("\n")}\nLast error: ${error.message}`);
+      }
+      await delay(250);
+    }
+  }
+}
+
+function requestText(url) {
+  return new Promise((resolve, reject) => {
+    const request = http.get(url, { timeout: 1500 }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => {
+        body += chunk;
+      });
+      response.on("end", () => resolve({ statusCode: response.statusCode, body }));
+    });
+    request.on("timeout", () => request.destroy(new Error("request timed out")));
+    request.on("error", reject);
+  });
+}
+
+function requestJson(url) {
+  return new Promise((resolve, reject) => {
+    const request = http.get(url, { timeout: 1500 }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => {
+        body += chunk;
+      });
+      response.on("end", () => {
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          reject(new Error(`HTTP ${response.statusCode}: ${body}`));
+          return;
+        }
+        try {
+          resolve(JSON.parse(body));
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    request.on("timeout", () => request.destroy(new Error("request timed out")));
+    request.on("error", reject);
+  });
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+async function stopProcess(processHandle) {
+  if (!processHandle || processHandle.exitCode !== null) return;
+  if (process.platform === "win32") {
+    childProcess.spawnSync("taskkill", ["/pid", String(processHandle.pid), "/T", "/F"], { stdio: "ignore" });
+    return;
+  }
+  processHandle.kill("SIGTERM");
+  await Promise.race([
+    onceExit(processHandle),
+    delay(3000).then(() => {
+      if (processHandle.exitCode === null) processHandle.kill("SIGKILL");
+    })
+  ]);
+}
+
+function onceExit(processHandle) {
+  return new Promise((resolve) => {
+    if (processHandle.exitCode !== null) {
+      resolve();
+      return;
+    }
+    processHandle.once("exit", resolve);
+  });
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

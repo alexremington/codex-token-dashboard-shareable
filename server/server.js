@@ -1,0 +1,156 @@
+#!/usr/bin/env node
+
+const fsSync = require("node:fs");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const path = require("node:path");
+const { URL } = require("node:url");
+const { buildCodexUsageReport } = require("./codex-usage");
+
+const ROOT_DIR = path.resolve(__dirname, "..");
+loadDotEnv(path.join(ROOT_DIR, ".env"));
+
+const PUBLIC_DIR = path.resolve(process.env.CODEX_TOKEN_DASHBOARD_STATIC_DIR || path.join(ROOT_DIR, "public"));
+const HOST = process.env.HOST || "127.0.0.1";
+const PORT = Number(process.env.CODEX_TOKEN_DASHBOARD_PORT || process.env.PORT || 5195);
+const APP_ID = "codex-token-dashboard";
+const FEATURE_VERSION = "codex-token-dashboard-v1";
+const API_CONTRACT_VERSION = "codex-token-dashboard-usage-contract-v1";
+const CODEX_ANALYTICS_BASE_URL = process.env.CODEX_ANALYTICS_BASE_URL || "https://api.openai.com/v1";
+const CODEX_ANALYTICS_API_KEY = String(process.env.CODEX_ANALYTICS_API_KEY || process.env.OPENAI_API_KEY || "").trim();
+const CODEX_USAGE_WORKSPACE_ID = String(process.env.CODEX_USAGE_WORKSPACE_ID || process.env.OPENAI_WORKSPACE_ID || "").trim();
+const CODEX_USAGE_FIXTURE_PATH = String(process.env.CODEX_USAGE_FIXTURE_PATH || "").trim();
+const CODEX_USAGE_SOURCE = String(process.env.CODEX_USAGE_SOURCE || "auto").trim().toLowerCase();
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+
+async function main() {
+  const server = http.createServer((request, response) => {
+    handleRequest(request, response).catch((error) => {
+      sendJson(response, { ok: false, error: { message: error.message || String(error) } }, 500);
+    });
+  });
+
+  server.listen(PORT, HOST, () => {
+    console.log(`Codex Token Dashboard running at http://${HOST}:${PORT}`);
+  });
+}
+
+async function handleRequest(request, response) {
+  const url = new URL(request.url, `http://${request.headers.host || `${HOST}:${PORT}`}`);
+
+  if (request.method === "GET" && url.pathname === "/api/health") {
+    sendJson(response, {
+      ok: true,
+      appId: APP_ID,
+      featureVersion: FEATURE_VERSION,
+      apiContractVersion: API_CONTRACT_VERSION,
+      codexUsageDashboard: true,
+      codexUsageProxy: true,
+      staticAssetRoot: Boolean(process.env.CODEX_TOKEN_DASHBOARD_STATIC_DIR),
+      pid: process.pid,
+      port: PORT
+    });
+    return;
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/codex/usage") {
+    const report = await buildCodexUsageReport({
+      workspaceId: url.searchParams.get("workspaceId") || CODEX_USAGE_WORKSPACE_ID,
+      startDate: url.searchParams.get("startDate") || undefined,
+      endDate: url.searchParams.get("endDate") || undefined,
+      model: url.searchParams.get("model") || "",
+      bucketWidth: url.searchParams.get("bucketWidth") || "day",
+      apiKey: CODEX_ANALYTICS_API_KEY,
+      baseUrl: CODEX_ANALYTICS_BASE_URL,
+      fixturePath: CODEX_USAGE_FIXTURE_PATH,
+      usageSource: CODEX_USAGE_SOURCE
+    });
+    sendJson(response, report);
+    return;
+  }
+
+  if (request.method === "GET") {
+    const filePath = resolvePublicPath(url.pathname);
+    if (!filePath) {
+      sendText(response, "Not found", 404);
+      return;
+    }
+
+    const body = await fs.readFile(filePath);
+    response.writeHead(200, {
+      "Content-Type": contentTypeFor(filePath),
+      "Cache-Control": "no-store"
+    });
+    response.end(body);
+    return;
+  }
+
+  sendText(response, "Method not allowed", 405);
+}
+
+function loadDotEnv(filePath) {
+  if (!fsSync.existsSync(filePath)) return;
+
+  const text = fsSync.readFileSync(filePath, "utf8");
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+
+    const equalsIndex = line.indexOf("=");
+    if (equalsIndex < 1) continue;
+
+    const key = line.slice(0, equalsIndex).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || Object.prototype.hasOwnProperty.call(process.env, key)) continue;
+
+    let value = line.slice(equalsIndex + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    process.env[key] = value;
+  }
+}
+
+function resolvePublicPath(requestPath) {
+  const pathname = requestPath === "/" ? "/index.html" : requestPath;
+  const relativePath = pathname.replace(/^\/+/, "");
+  const candidate = path.resolve(PUBLIC_DIR, relativePath);
+  if (!candidate.startsWith(path.resolve(PUBLIC_DIR) + path.sep) && candidate !== path.resolve(PUBLIC_DIR, "index.html")) {
+    return null;
+  }
+  if (!fsSync.existsSync(candidate) || fsSync.statSync(candidate).isDirectory()) {
+    return null;
+  }
+  return candidate;
+}
+
+function contentTypeFor(filePath) {
+  switch (path.extname(filePath).toLowerCase()) {
+    case ".html": return "text/html; charset=utf-8";
+    case ".css": return "text/css; charset=utf-8";
+    case ".js": return "text/javascript; charset=utf-8";
+    case ".json": return "application/json; charset=utf-8";
+    case ".svg": return "image/svg+xml";
+    default: return "application/octet-stream";
+  }
+}
+
+function sendJson(response, payload, statusCode = 200) {
+  const body = `${JSON.stringify(payload, null, 2)}\n`;
+  response.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  response.end(body);
+}
+
+function sendText(response, body, statusCode = 200) {
+  response.writeHead(statusCode, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  response.end(body);
+}

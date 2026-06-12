@@ -1,0 +1,8 @@
+# Codex Token Dashboard
+
+- Keep the UI clean and readable, with generous spacing and standard controls.
+- Use the repository Playwright smoke harness for browser validation.
+- For committed changes, `npm run check` and `npm run smoke:ui:local` are required.
+- Any user-visible bug fix should add or update a named regression assertion.
+- Keep the server-backed Codex usage proxy free of browser-side API keys.
+- Treat the dashboard as a standalone repo. Do not wire it back into Duplicate Reviewer.

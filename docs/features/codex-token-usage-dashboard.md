@@ -1,0 +1,58 @@
+# Codex Token Usage Dashboard MVP
+
+Status: complete
+Manifest ID: codex-token-usage-dashboard
+
+## User Story
+
+- Persona: internal Codex operator or team lead reviewing token usage for recent work.
+- Goal: inspect daily token usage from the Codex Analytics API starting April 1, 2026 and understand how input, cached input, and output usage change over time.
+- Decision or action the user needs to complete: choose a date range and optional model filter, then read the usage trend and model breakdown without needing raw logs or spreadsheets.
+
+## Requirements
+
+- Query the Codex Analytics API usage source through a server-backed endpoint.
+- Default the dashboard to a daily view beginning on 2026-04-01.
+- Show token usage broken out by `input`, `cached input`, `output`, and `model`.
+- Support an optional model filter and a grouped or drilldown model view.
+- Normalize the returned data so the dashboard can render workspace-wide usage and future per-user rows without changing the view model.
+- Keep the MVP focused on the documented usage source; do not infer unsupported fields.
+
+## Acceptance Criteria
+
+- The dashboard loads a daily Codex usage view that begins on April 1, 2026.
+- The dashboard shows separate values for input, cached input, and output tokens.
+- The dashboard can filter the rendered data by model.
+- The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.
+- The dashboard does not invent short-context or long-context values when the source API does not provide them.
+- The data fetch path is server-backed so the API key stays out of browser code.
+
+## Hume Design Direction
+
+- Minimalist, high-contrast, accessible direction: use a compact analytics workspace with clear summary cards, a readable daily chart, and a small model breakdown table.
+- Required visible states: loading, empty, error, populated daily usage, and filtered usage.
+- Controls and interaction pattern: use standard date inputs and a model select; keep the controls visible without introducing a crowded toolbar.
+- Whitespace, no-overlap, and scroll criteria: all labels and chart rows must remain readable at common desktop widths and on mobile; if content exceeds the viewport, the page must provide a clear scroll path.
+- Keyboard, focus, and contrast criteria: every control must be keyboard reachable, with visible focus rings and readable text contrast in both the chart and the summary blocks.
+- Desktop success criteria: the daily chart, model breakdown, and totals fit without clipped content at 1440 px wide.
+- Mobile success criteria: the page stacks cleanly, keeps controls reachable, and never hides primary content below a non-scrollable container.
+
+## Fixtures
+
+- Required fixture data: a deterministic Codex usage payload with at least daily rows from 2026-04-01 onward, at least two models, and token totals for input, cached input, and output.
+- Dummy data behavior: when the real analytics endpoint is unavailable, the server-backed fixture should still let the dashboard render the same normalized shape for smoke coverage.
+- Live integration behavior: when configured, the server should proxy the real Codex Analytics API usage endpoint and normalize the response before it reaches the browser.
+
+## Test Plan
+
+- Unit or contract checks: `npm run check` must cover the new server route and normalization logic, including the date-range start and token-category totals.
+- Targeted Playwright assertions: smoke should verify the dashboard loads, shows the April 1, 2026 start date, renders token breakdown rows, and applies a model filter without duplicating totals.
+- Cross-platform checks: confirm the dashboard remains a normal browser page on macOS and Windows, with no platform-specific file paths or launcher behavior.
+- Manual checks: open the dashboard, change the model filter, verify the chart and summary update, and confirm the page still scrolls cleanly when the usage list grows.
+
+## Release Evidence
+
+- Fast check evidence: `npm run check` passed on 2026-06-11.
+- Playwright evidence: `npm run smoke:ui:local` passed on 2026-06-11.
+- Release pipeline evidence: handled by repo closeout and launcher/runtime contract checks.
+- Known gaps: short vs long context classification is intentionally out of scope for the MVP.

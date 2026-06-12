@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "app": "codex-token-dashboard",
+  "updatedAt": "2026-06-11T23:00:00.000Z",
+  "features": [
+    {
+      "id": "codex-token-usage-dashboard",
+      "title": "Codex Token Usage Dashboard MVP",
+      "app": "codex-token-dashboard",
+      "status": "complete",
+      "visibleUi": true,
+      "brief": "docs/features/codex-token-usage-dashboard.md",
+      "requirements": [
+        "Query the Codex Analytics API usage source through a server-backed endpoint.",
+        "Default the dashboard to a daily view beginning on 2026-04-01.",
+        "Show token usage broken out by input, cached input, output, and model.",
+        "Support an optional model filter and a grouped or drilldown model view.",
+        "Normalize the returned data so the dashboard can render workspace-wide usage and future per-user rows without changing the view model.",
+        "Keep the MVP focused on the documented usage source; do not infer unsupported fields."
+      ],
+      "acceptanceCriteria": [
+        "The dashboard loads a daily Codex usage view that begins on April 1, 2026.",
+        "The dashboard shows separate values for input, cached input, and output tokens.",
+        "The dashboard can filter the rendered data by model.",
+        "The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.",
+        "The dashboard does not invent short-context or long-context values when the source API does not provide them.",
+        "The data fetch path is server-backed so the API key stays out of browser code."
+      ],
+      "humeDesign": {
+        "reviewed": true,
+        "notes": "Compact analytics page with a clear date-range header, summary cards, a daily stacked usage chart, and a small model breakdown table. Keep the dashboard as a standalone repo, separate from Duplicate Reviewer."
+      },
+      "fixtures": [
+        "A deterministic Codex usage payload with at least daily rows from 2026-04-01 onward, at least two models, and token totals for input, cached input, and output.",
+        "The server-backed fixture should still let the dashboard render the same normalized shape for smoke coverage.",
+        "When configured, the server should proxy the real Codex Analytics API usage endpoint and normalize the response before it reaches the browser."
+      ],
+      "tests": [
+        {
+          "name": "Fast checks",
+          "command": "npm run check",
+          "status": "passed",
+          "evidence": "npm run check passed during migration."
+        },
+        {
+          "name": "Targeted Playwright smoke",
+          "command": "npm run smoke:ui:local",
+          "status": "pending",
+          "evidence": "To be re-run in the standalone repo."
+        }
+      ],
+      "crossPlatform": {
+        "mac": "pending",
+        "windows": "pending"
+      },
+      "risks": [
+        "Short vs long context classification is intentionally out of scope for the MVP."
+      ],
+      "createdAt": "2026-06-11T23:00:00.000Z",
+      "updatedAt": "2026-06-11T23:00:00.000Z"
+    }
+  ]
+}

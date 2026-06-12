@@ -1,0 +1,19 @@
+{
+  "name": "codex-token-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Internal dashboard for Codex token usage.",
+  "scripts": {
+    "check": "node scripts/check-server-contracts.js",
+    "check:features": "node scripts/check-server-contracts.js",
+    "check:windows": "node scripts/check-windows.js",
+    "launch": "node scripts/launch-local-app.js",
+    "setup:playwright": "node vendor/managed-app/scripts/setup-shared-playwright.js",
+    "smoke:ui": "node tests/playwright-smoke.js",
+    "smoke:ui:local": "node scripts/run-ui-smoke.js",
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

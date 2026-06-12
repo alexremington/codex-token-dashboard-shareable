@@ -1,0 +1,449 @@
+const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric"
+});
+
+const NUMBER_FORMATTER = new Intl.NumberFormat(undefined);
+const TOKEN_FORMATTER = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const DEFAULT_START_DATE = "2026-04-01";
+
+const els = {
+  refreshButton: document.getElementById("refreshButton"),
+  usageIntro: document.getElementById("usageIntro"),
+  usageSourcePill: document.getElementById("usageSourcePill"),
+  usageRangePill: document.getElementById("usageRangePill"),
+  usageStartDate: document.getElementById("usageStartDate"),
+  usageEndDate: document.getElementById("usageEndDate"),
+  usageModelSelect: document.getElementById("usageModelSelect"),
+  usageScopeControl: document.getElementById("usageScopeControl"),
+  usageScopeSelect: document.getElementById("usageScopeSelect"),
+  usageSummaryCards: document.getElementById("usageSummaryCards"),
+  usageRowCount: document.getElementById("usageRowCount"),
+  usageDailyList: document.getElementById("usageDailyList"),
+  usageEmptyState: document.getElementById("usageEmptyState"),
+  usageErrorState: document.getElementById("usageErrorState"),
+  usageErrorMessage: document.getElementById("usageErrorMessage"),
+  usageLoadingState: document.getElementById("usageLoadingState"),
+  usageRetryButton: document.getElementById("usageRetryButton"),
+  usageModelRows: document.getElementById("usageModelRows"),
+  usageModelCount: document.getElementById("usageModelCount")
+};
+
+const state = {
+  report: null,
+  loading: false,
+  error: "",
+  modelFilter: "",
+  scopeFilter: "workspace"
+};
+
+els.usageStartDate.value = DEFAULT_START_DATE;
+els.usageEndDate.value = todayDateString();
+els.usageStartDate.addEventListener("change", queueLoad);
+els.usageEndDate.addEventListener("change", queueLoad);
+els.usageModelSelect.addEventListener("change", () => {
+  state.modelFilter = els.usageModelSelect.value;
+  renderReport();
+});
+els.usageScopeSelect.addEventListener("change", () => {
+  state.scopeFilter = els.usageScopeSelect.value;
+  renderReport();
+});
+els.refreshButton.addEventListener("click", loadReport);
+els.usageRetryButton.addEventListener("click", loadReport);
+
+loadReport().catch((error) => {
+  showError(error);
+});
+
+let pendingLoad = 0;
+
+function queueLoad() {
+  clearTimeout(pendingLoad);
+  pendingLoad = setTimeout(() => {
+    loadReport();
+  }, 150);
+}
+
+async function loadReport() {
+  const startDate = normalizeDateInput(els.usageStartDate.value, DEFAULT_START_DATE);
+  const endDate = normalizeDateInput(els.usageEndDate.value, todayDateString());
+  const model = state.modelFilter;
+  const scope = state.scopeFilter;
+
+  state.loading = true;
+  state.error = "";
+  updateLoadingState();
+
+  try {
+    const url = new URL("/api/codex/usage", window.location.origin);
+    url.searchParams.set("startDate", startDate);
+    url.searchParams.set("endDate", endDate);
+    if (model) url.searchParams.set("model", model);
+    if (scope) url.searchParams.set("scope", scope);
+
+    const response = await fetch(url, { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload?.error?.message || payload?.message || `HTTP ${response.status}`);
+    }
+
+    state.report = normalizeReport(payload, { startDate, endDate });
+    state.loading = false;
+    state.error = "";
+    populateControls(state.report);
+    renderReport();
+  } catch (error) {
+    showError(error);
+  } finally {
+    state.loading = false;
+    updateLoadingState();
+  }
+}
+
+function populateControls(report) {
+  const selectedModel = state.modelFilter;
+  const modelOptions = ["", ...report.availableModels];
+  els.usageModelSelect.replaceChildren(
+    ...modelOptions.map((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value ? value : "All models";
+      return option;
+    })
+  );
+  els.usageModelSelect.value = selectedModel && modelOptions.includes(selectedModel) ? selectedModel : "";
+  state.modelFilter = els.usageModelSelect.value;
+
+  const scopeOptions = ["workspace", ...report.availableScopes.filter((scope) => scope !== "workspace")];
+  if (scopeOptions.length > 1) {
+    els.usageScopeControl.hidden = false;
+    els.usageScopeSelect.replaceChildren(
+      ...scopeOptions.map((value) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = scopeLabel(value);
+        return option;
+      })
+    );
+    if (!scopeOptions.includes(state.scopeFilter)) state.scopeFilter = "workspace";
+    els.usageScopeSelect.value = state.scopeFilter;
+  } else {
+    els.usageScopeControl.hidden = true;
+    state.scopeFilter = "workspace";
+  }
+}
+
+function renderReport() {
+  const report = state.report;
+  if (!report) return;
+
+  const visibleRows = filterRows(report.rows, state.modelFilter, state.scopeFilter);
+  const dailyRows = groupDailyRows(visibleRows);
+  const modelRows = groupModelRows(visibleRows);
+  const totals = sumRows(visibleRows);
+  const maxDailyTotal = dailyRows.reduce((max, row) => Math.max(max, row.totalTokens), 0) || 1;
+  const maxModelTotal = modelRows.reduce((max, row) => Math.max(max, row.totalTokens), 0) || 1;
+
+  els.usageSourcePill.textContent = `Source: ${report.source === "api" ? "live API" : "fixture"}`;
+  els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate}`;
+  els.usageIntro.textContent = report.source === "api"
+    ? "Live analytics are normalized on the server so the browser only sees a compact daily usage model."
+    : "Fixture-backed analytics keep the dashboard deterministic for smoke coverage and local development.";
+
+  els.usageRowCount.textContent = `${NUMBER_FORMATTER.format(visibleRows.length)} normalized rows`;
+  els.usageModelCount.textContent = `${NUMBER_FORMATTER.format(modelRows.length)} models`;
+
+  renderSummaryCards(totals, dailyRows.length, modelRows.length, report);
+  renderDailyRows(dailyRows, maxDailyTotal);
+  renderModelRows(modelRows, maxModelTotal);
+  updateEmptyState(visibleRows.length === 0);
+  updateRangeMetadata(report, visibleRows.length, modelRows.length);
+}
+
+function renderSummaryCards(totals, dayCount, modelCount, report) {
+  const cards = [
+    { key: "input", label: "Input", value: formatTokens(totals.inputTokens), note: `${dayCount} day${dayCount === 1 ? "" : "s"} in range` },
+    { key: "cached-input", label: "Cached input", value: formatTokens(totals.cachedInputTokens), note: "Prompt caching contribution" },
+    { key: "output", label: "Output", value: formatTokens(totals.outputTokens), note: `${modelCount} model${modelCount === 1 ? "" : "s"} represented` },
+    { key: "total", label: "Total", value: formatTokens(totals.totalTokens), note: `${report.availableScopes.length ? report.availableScopes.length : 1} scope${report.availableScopes.length === 1 ? "" : "s"} available` }
+  ];
+
+  els.usageSummaryCards.replaceChildren(
+    ...cards.map((card) => {
+      const article = document.createElement("article");
+      article.className = "summary-card";
+      article.dataset.summaryKey = card.key;
+      article.innerHTML = `
+        <span class="summary-label">${escapeHtml(card.label)}</span>
+        <span class="summary-value">${escapeHtml(card.value)}</span>
+        <span class="summary-note">${escapeHtml(card.note)}</span>
+      `;
+      return article;
+    })
+  );
+}
+
+function renderDailyRows(rows, maxTotal) {
+  els.usageDailyList.replaceChildren(
+    ...rows.map((row) => {
+      const rowWidth = Math.max(8, Math.round((row.totalTokens / maxTotal) * 100));
+      const rowShare = Math.max(1, row.totalTokens);
+      const article = document.createElement("article");
+      article.className = "usage-day-row";
+      article.dataset.date = row.date;
+      article.dataset.model = row.model;
+      article.dataset.scopeType = row.scopeType;
+      const segments = buildSegments(row, rowShare);
+      const metrics = [
+        `Input ${formatTokens(row.inputTokens)}`,
+        `Cached ${formatTokens(row.cachedInputTokens)}`,
+        `Output ${formatTokens(row.outputTokens)}`
+      ].join(" · ");
+      article.innerHTML = `
+        <div class="usage-day-label">
+          <strong>${escapeHtml(formatDate(row.date))}</strong>
+          <span>${escapeHtml(row.model)}${row.scopeType === "user" ? ` · ${escapeHtml(row.scopeLabel)}` : ""}</span>
+        </div>
+        <div class="usage-bar-track">
+          <div class="usage-bar" aria-hidden="true" style="width: ${rowWidth}%">${segments}</div>
+          <div class="usage-bar-meta">${escapeHtml(metrics)}</div>
+        </div>
+        <div class="usage-model-stats">
+          <span class="usage-metric">${formatTokens(row.totalTokens)} total</span>
+          <span class="usage-metric">${percentOfRow(row.inputTokens, row.totalTokens)} input</span>
+        </div>
+      `;
+      return article;
+    })
+  );
+}
+
+function renderModelRows(rows, maxTotal) {
+  const totalAcrossModels = rows.reduce((sum, item) => sum + item.totalTokens, 0) || 1;
+  els.usageModelRows.replaceChildren(
+    ...rows.map((row) => {
+      const article = document.createElement("article");
+      article.className = "usage-model-row";
+      article.dataset.model = row.model;
+      article.innerHTML = `
+        <div class="usage-model-name">
+          <strong>${escapeHtml(row.model)}</strong>
+          <span>${escapeHtml(row.rowCount)} daily row${row.rowCount === 1 ? "" : "s"}</span>
+        </div>
+        <div>
+          <div class="usage-model-bar" aria-hidden="true">
+            <div class="usage-model-fill" style="width: ${Math.max(4, Math.round((row.totalTokens / maxTotal) * 100))}%"></div>
+          </div>
+          <div class="usage-bar-meta">
+            <span class="usage-metric">Input ${formatTokens(row.inputTokens)}</span>
+            <span class="usage-metric">Cached ${formatTokens(row.cachedInputTokens)}</span>
+            <span class="usage-metric">Output ${formatTokens(row.outputTokens)}</span>
+          </div>
+        </div>
+        <div class="usage-model-stats">
+          <span class="usage-metric">${formatTokens(row.totalTokens)} total</span>
+          <span class="usage-metric">${percentOfRow(row.totalTokens, totalAcrossModels)} share</span>
+        </div>
+      `;
+      return article;
+    })
+  );
+}
+
+function updateEmptyState(isEmpty) {
+  els.usageDailyList.hidden = isEmpty;
+  els.usageModelRows.hidden = isEmpty;
+  els.usageEmptyState.hidden = !isEmpty;
+  els.usageErrorState.hidden = true;
+}
+
+function updateRangeMetadata(report, rowCount, modelCount) {
+  els.usageIntro.dataset.rowCount = String(rowCount);
+  els.usageIntro.dataset.modelCount = String(modelCount);
+  if (report.scopeTotals?.length) {
+    els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate} · ${report.scopeTotals[0].scopeLabel}`;
+  }
+}
+
+function updateLoadingState() {
+  els.usageLoadingState.hidden = !state.loading;
+  els.refreshButton.disabled = state.loading;
+  els.usageRetryButton.disabled = state.loading;
+  if (state.loading) {
+    els.usageErrorState.hidden = true;
+    els.usageEmptyState.hidden = true;
+  }
+}
+
+function showError(error) {
+  state.loading = false;
+  state.error = error?.message || String(error || "Unknown error");
+  els.usageErrorMessage.textContent = state.error;
+  els.usageErrorState.hidden = false;
+  els.usageEmptyState.hidden = true;
+  els.usageDailyList.hidden = true;
+  els.usageModelRows.hidden = true;
+  updateLoadingState();
+}
+
+function normalizeReport(payload, { startDate, endDate }) {
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const normalizedRows = rows.map((row) => ({
+    date: String(row.date || "").slice(0, 10),
+    scopeType: String(row.scopeType || "workspace"),
+    scopeId: String(row.scopeId || ""),
+    scopeLabel: String(row.scopeLabel || "Workspace"),
+    model: String(row.model || "Unknown model"),
+    inputTokens: Number(row.inputTokens || 0),
+    cachedInputTokens: Number(row.cachedInputTokens || 0),
+    outputTokens: Number(row.outputTokens || 0),
+    totalTokens: Number(row.totalTokens || 0)
+  }));
+
+  return {
+    ...payload,
+    rows: normalizedRows,
+    availableModels: Array.isArray(payload.availableModels) ? payload.availableModels : unique(normalizedRows.map((row) => row.model)),
+    availableScopes: Array.isArray(payload.availableScopes) ? payload.availableScopes : unique(normalizedRows.map((row) => row.scopeType)),
+    startDate: normalizeDateInput(payload.startDate || startDate, DEFAULT_START_DATE),
+    endDate: normalizeDateInput(payload.endDate || endDate, todayDateString())
+  };
+}
+
+function filterRows(rows, modelFilter, scopeFilter) {
+  return rows.filter((row) => {
+    if (modelFilter && row.model !== modelFilter) return false;
+    if (scopeFilter && row.scopeType !== scopeFilter) return false;
+    return true;
+  });
+}
+
+function groupDailyRows(rows) {
+  const dayMap = new Map();
+  for (const row of rows) {
+    const key = row.date;
+    const current = dayMap.get(key) || {
+      date: key,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      models: new Set(),
+      scopeType: row.scopeType,
+      scopeLabel: row.scopeLabel
+    };
+    current.inputTokens += row.inputTokens;
+    current.cachedInputTokens += row.cachedInputTokens;
+    current.outputTokens += row.outputTokens;
+    current.totalTokens += row.totalTokens;
+    current.models.add(row.model);
+    if (current.scopeType !== row.scopeType) current.scopeType = "workspace";
+    dayMap.set(key, current);
+  }
+  return [...dayMap.values()]
+    .sort((left, right) => left.date.localeCompare(right.date))
+    .map((row) => ({
+      ...row,
+      models: [...row.models].sort()
+    }));
+}
+
+function groupModelRows(rows) {
+  const modelMap = new Map();
+  for (const row of rows) {
+    const current = modelMap.get(row.model) || {
+      model: row.model,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      rowCount: 0
+    };
+    current.inputTokens += row.inputTokens;
+    current.cachedInputTokens += row.cachedInputTokens;
+    current.outputTokens += row.outputTokens;
+    current.totalTokens += row.totalTokens;
+    current.rowCount += 1;
+    modelMap.set(row.model, current);
+  }
+  return [...modelMap.values()].sort((left, right) => right.totalTokens - left.totalTokens || left.model.localeCompare(right.model));
+}
+
+function sumRows(rows) {
+  return rows.reduce((accumulator, row) => {
+    accumulator.inputTokens += row.inputTokens;
+    accumulator.cachedInputTokens += row.cachedInputTokens;
+    accumulator.outputTokens += row.outputTokens;
+    accumulator.totalTokens += row.totalTokens;
+    return accumulator;
+  }, {
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0
+  });
+}
+
+function buildSegments(row, rowTotal) {
+  const inputWidth = Math.max(0, Math.round((row.inputTokens / rowTotal) * 100));
+  const cachedWidth = Math.max(0, Math.round((row.cachedInputTokens / rowTotal) * 100));
+  const outputWidth = Math.max(0, Math.round((row.outputTokens / rowTotal) * 100));
+  const widths = [inputWidth, cachedWidth, outputWidth];
+  const totalWidth = widths.reduce((sum, value) => sum + value, 0);
+  const adjustedInput = inputWidth + Math.max(0, 100 - totalWidth);
+  return [
+    `<span class="usage-segment input" style="width: ${adjustedInput}%"></span>`,
+    `<span class="usage-segment cached" style="width: ${cachedWidth}%"></span>`,
+    `<span class="usage-segment output" style="width: ${outputWidth}%"></span>`
+  ].join("");
+}
+
+function percentOfRow(value, total) {
+  if (!total) return "0%";
+  return `${Math.round((value / total) * 100)}%`;
+}
+
+function formatTokens(value) {
+  return TOKEN_FORMATTER.format(Math.round(Number(value || 0)));
+}
+
+function formatDate(value) {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return DATE_FORMATTER.format(date);
+}
+
+function normalizeDateInput(value, fallback) {
+  const text = String(value || "").trim();
+  if (!text) return fallback;
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return fallback;
+  return parsed.toISOString().slice(0, 10);
+}
+
+function todayDateString() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function scopeLabel(value) {
+  return value === "user" ? "Users" : "Workspace";
+}
+
+function unique(values) {
+  return [...new Set(values.filter(Boolean))].sort();
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    switch (character) {
+      case "&": return "&amp;";
+      case "<": return "&lt;";
+      case ">": return "&gt;";
+      case '"': return "&quot;";
+      case "'": return "&#39;";
+      default: return character;
+    }
+  });
+}

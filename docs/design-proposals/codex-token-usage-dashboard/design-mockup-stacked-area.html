@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Codex Token Dashboard - Stacked Area</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f4efe6;
+        --panel: rgba(255, 255, 255, 0.82);
+        --panel-strong: rgba(255, 255, 255, 0.94);
+        --text: #19222d;
+        --muted: #63707d;
+        --line: rgba(25, 34, 45, 0.1);
+        --shadow: 0 26px 66px rgba(25, 34, 45, 0.12);
+        --accent: #0f766e;
+        --input: #2563eb;
+        --cached: #d97706;
+        --output: #7c3aed;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top left, rgba(15, 118, 110, 0.14), transparent 30%),
+          radial-gradient(circle at top right, rgba(37, 99, 235, 0.1), transparent 24%),
+          linear-gradient(180deg, #faf7f1 0%, var(--bg) 100%);
+      }
+
+      .frame {
+        width: 1440px;
+        height: 1120px;
+        margin: 0 auto;
+        padding: 28px;
+      }
+
+      .shell {
+        width: 100%;
+        height: 100%;
+        border-radius: 32px;
+        overflow: hidden;
+        border: 1px solid rgba(25, 34, 45, 0.08);
+        box-shadow: var(--shadow);
+        background: linear-gradient(180deg, rgba(255,255,255,0.9), rgba(255,255,255,0.72));
+      }
+
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        padding: 24px 30px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+      }
+
+      .brand p {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .pill, .button, .card, .field, .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        backdrop-filter: blur(16px);
+      }
+
+      .pill {
+        padding: 10px 14px;
+        border-radius: 999px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .button {
+        padding: 11px 16px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #0f766e, #115e59);
+        color: white;
+        font-weight: 700;
+        font-size: 13px;
+      }
+
+      .content {
+        display: grid;
+        gap: 14px;
+        padding: 22px 30px 24px;
+        height: calc(100% - 86px);
+        grid-template-rows: auto auto auto auto 1fr;
+      }
+
+      .hero {
+        display: flex;
+        justify-content: space-between;
+        align-items: end;
+        gap: 20px;
+        padding: 22px 26px;
+        border-radius: 28px;
+        border: 1px solid rgba(25, 34, 45, 0.08);
+        background: linear-gradient(135deg, rgba(15, 118, 110, 0.08), rgba(37, 99, 235, 0.04));
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        margin-bottom: 10px;
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--accent);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .hero h2 {
+        margin: 0;
+        max-width: 12ch;
+        font-size: 28px;
+        line-height: 1.03;
+        letter-spacing: -0.04em;
+      }
+
+      .hero p {
+        margin: 12px 0 0;
+        max-width: 66ch;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: flex-end;
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr 1fr;
+        gap: 12px;
+      }
+
+      .field {
+        border-radius: 18px;
+        padding: 12px 16px 14px;
+        background: rgba(255,255,255,0.74);
+      }
+
+      .field span {
+        display: block;
+        margin-bottom: 10px;
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      .field-value {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .card {
+        border-radius: 20px;
+        padding: 16px 18px;
+        background: rgba(255,255,255,0.74);
+      }
+
+      .label {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      .value {
+        margin-top: 14px;
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: -0.05em;
+      }
+
+      .delta {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .main {
+        display: grid;
+        grid-template-columns: 1.52fr 1fr;
+        gap: 14px;
+        min-height: 0;
+      }
+
+      .panel {
+        border-radius: 28px;
+        padding: 20px 22px 18px;
+        min-height: 0;
+        background: rgba(255,255,255,0.74);
+      }
+
+      .panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 14px;
+      }
+
+      .panel-kicker {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--accent);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .panel-head h3 {
+        margin: 3px 0 0;
+        font-size: 20px;
+        letter-spacing: -0.03em;
+      }
+
+      .toggle {
+        display: inline-flex;
+        border-radius: 999px;
+        padding: 4px;
+        gap: 4px;
+        background: rgba(25, 34, 45, 0.06);
+        border: 1px solid rgba(25, 34, 45, 0.08);
+      }
+
+      .toggle span {
+        padding: 8px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--muted);
+      }
+
+      .toggle .active {
+        background: white;
+        color: var(--text);
+        box-shadow: 0 4px 10px rgba(25, 34, 45, 0.08);
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 12px;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .swatch {
+        width: 12px;
+        height: 12px;
+        border-radius: 999px;
+      }
+
+      .input { background: var(--input); }
+      .cached { background: var(--cached); }
+      .output { background: var(--output); }
+
+      .chart {
+        border-radius: 24px;
+        border: 1px solid rgba(25, 34, 45, 0.1);
+        background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(245,248,250,0.8));
+        padding: 16px 16px 12px;
+      }
+
+      .axis {
+        display: grid;
+        grid-template-columns: 1fr 140px;
+        gap: 12px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 8px;
+      }
+
+      .svg-wrap {
+        position: relative;
+        height: 300px;
+        border-radius: 20px;
+        overflow: hidden;
+        background:
+          linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.02)),
+          repeating-linear-gradient(
+            to right,
+            rgba(25, 34, 45, 0.03) 0,
+            rgba(25, 34, 45, 0.03) 1px,
+            transparent 1px,
+            transparent 84px
+          ),
+          linear-gradient(180deg, rgba(25, 34, 45, 0.02), rgba(25, 34, 45, 0.02));
+      }
+
+      .gridline {
+        position: absolute;
+        inset-inline: 0;
+        height: 1px;
+        background: rgba(25, 34, 45, 0.07);
+      }
+
+      .gridline.g1 { top: 60px; }
+      .gridline.g2 { top: 120px; }
+      .gridline.g3 { top: 180px; }
+      .gridline.g4 { top: 240px; }
+
+      .ylabels {
+        position: absolute;
+        left: 12px;
+        top: 12px;
+        display: grid;
+        gap: 49px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .xlabels {
+        position: absolute;
+        left: 90px;
+        right: 20px;
+        bottom: 8px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      svg {
+        position: absolute;
+        left: 72px;
+        top: 16px;
+        width: calc(100% - 96px);
+        height: 246px;
+      }
+
+      .area {
+        opacity: 0.95;
+      }
+
+      .area.input {
+        fill: rgba(37, 99, 235, 0.72);
+      }
+
+      .area.cached {
+        fill: rgba(217, 119, 6, 0.7);
+      }
+
+      .area.output {
+        fill: rgba(124, 58, 237, 0.68);
+      }
+
+      .line {
+        fill: none;
+        stroke: rgba(25, 34, 45, 0.12);
+        stroke-width: 1.5;
+      }
+
+      .total-line {
+        fill: none;
+        stroke: rgba(15, 118, 110, 0.88);
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .dot {
+        fill: white;
+        stroke: rgba(15, 118, 110, 0.88);
+        stroke-width: 2.5;
+      }
+
+      .table {
+        border-radius: 22px;
+        overflow: hidden;
+        border: 1px solid rgba(25, 34, 45, 0.1);
+      }
+
+      .table .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) repeat(4, minmax(0, 0.68fr));
+        gap: 12px;
+        align-items: center;
+        padding: 12px 16px;
+        border-top: 1px solid rgba(25, 34, 45, 0.08);
+        font-size: 13px;
+      }
+
+      .table .row.header {
+        border-top: 0;
+        background: rgba(15, 118, 110, 0.06);
+        font-size: 12px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+
+      .table .row span:last-child {
+        text-align: right;
+      }
+
+      .note {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 18px;
+        background: rgba(15, 118, 110, 0.08);
+        color: #12453f;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .stack {
+        display: grid;
+        gap: 16px;
+        min-height: 0;
+      }
+
+      .bullets {
+        display: grid;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .bullet {
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: rgba(255,255,255,0.7);
+        border: 1px solid rgba(25, 34, 45, 0.08);
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame">
+      <div class="shell">
+        <header class="topbar">
+          <div class="brand">
+            <h1>Codex Token Dashboard</h1>
+            <p>Daily token analytics from the workspace usage endpoint</p>
+          </div>
+          <div class="actions">
+            <div class="pill">Source: live analytics</div>
+            <button class="button" type="button">Refresh</button>
+          </div>
+        </header>
+
+        <main class="content">
+          <section class="hero">
+            <div>
+              <div class="eyebrow">Codex Analytics API</div>
+              <h2>Daily token usage starting April 1, 2026</h2>
+              <p>
+                Use a stacked area time series so overall usage trends are visible first, with daily,
+                weekly, and monthly rollups available from the same chart.
+              </p>
+            </div>
+            <div class="hero-meta">
+              <div class="pill">Range: Apr 1 - Apr 12</div>
+              <div class="pill">UTC buckets</div>
+              <div class="pill">Model: All models</div>
+            </div>
+          </section>
+
+          <section class="controls">
+            <div class="field"><span>Start date</span><div class="field-value">2026-04-01 <span>▾</span></div></div>
+            <div class="field"><span>End date</span><div class="field-value">2026-04-12 <span>▾</span></div></div>
+            <div class="field"><span>Model</span><div class="field-value">All models <span>▾</span></div></div>
+            <div class="field"><span>Scope</span><div class="field-value">Workspace-wide <span>▾</span></div></div>
+          </section>
+
+          <section class="summary-grid">
+            <div class="card"><div class="label">Total tokens</div><div class="value">18.2k</div><div class="delta">Across the selected range</div></div>
+            <div class="card"><div class="label">Input</div><div class="value">10.1k</div><div class="delta">Largest contributor</div></div>
+            <div class="card"><div class="label">Cached input</div><div class="value">4.3k</div><div class="delta">Cache re-use appears stable</div></div>
+            <div class="card"><div class="label">Output</div><div class="value">3.8k</div><div class="delta">Rises on review-heavy days</div></div>
+          </section>
+
+          <section class="main">
+            <article class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-kicker">Daily chart</div>
+                  <h3>Stacked token usage over time</h3>
+                </div>
+                <div class="toggle">
+                  <span class="active">Day</span>
+                  <span>Week</span>
+                  <span>Month</span>
+                </div>
+              </div>
+
+              <div class="legend">
+                <span><i class="swatch input"></i> Input</span>
+                <span><i class="swatch cached"></i> Cached input</span>
+                <span><i class="swatch output"></i> Output</span>
+              </div>
+
+              <div class="chart">
+                <div class="axis">
+                  <div>Stacked area time series</div>
+                  <div style="text-align:right;">Total tokens</div>
+                </div>
+                <div class="svg-wrap">
+                  <div class="gridline g1"></div>
+                  <div class="gridline g2"></div>
+                  <div class="gridline g3"></div>
+                  <div class="gridline g4"></div>
+                  <div class="ylabels">
+                    <div>2.5k</div>
+                    <div>1.8k</div>
+                    <div>1.0k</div>
+                    <div>0.3k</div>
+                    <div>0</div>
+                  </div>
+
+                  <svg viewBox="0 0 1100 370" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="area input" d="M0,270 L100,248 L200,260 L300,198 L400,244 L500,188 L600,226 L700,216 L800,190 L900,174 L1000,186 L1100,220 L1100,370 L0,370 Z" />
+                    <path class="area cached" d="M0,270 L100,248 L200,260 L300,198 L400,244 L500,188 L600,226 L700,216 L800,190 L900,174 L1000,186 L1100,220 L1100,370 L0,370 Z" transform="translate(0 -54)" />
+                    <path class="area output" d="M0,270 L100,248 L200,260 L300,198 L400,244 L500,188 L600,226 L700,216 L800,190 L900,174 L1000,186 L1100,220" transform="translate(0 -116)" />
+
+                    <path class="total-line" d="M0,154 L100,118 L200,138 L300,72 L400,124 L500,60 L600,98 L700,84 L800,46 L900,28 L1000,48 L1100,92" />
+                    <circle class="dot" cx="0" cy="154" r="5" />
+                    <circle class="dot" cx="300" cy="72" r="5" />
+                    <circle class="dot" cx="500" cy="60" r="5" />
+                    <circle class="dot" cx="900" cy="28" r="5" />
+                    <circle class="dot" cx="1100" cy="92" r="5" />
+                  </svg>
+
+                  <div class="xlabels">
+                    <span>Apr 1</span>
+                    <span>Apr 4</span>
+                    <span>Apr 8</span>
+                    <span>Apr 12</span>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <aside class="stack">
+              <section class="panel">
+                <div class="panel-head" style="margin-bottom: 12px;">
+                  <div>
+                    <div class="panel-kicker">Model drilldown</div>
+                    <h3>Totals across the selected range</h3>
+                  </div>
+                </div>
+                <div class="table">
+                  <div class="row header">
+                    <span>Model</span><span>Total</span><span>Input</span><span>Cached</span><span>Output</span>
+                  </div>
+                  <div class="row"><span>gpt-4.1</span><span>9.4k</span><span>5.7k</span><span>1.8k</span><span>1.9k</span></div>
+                  <div class="row"><span>gpt-4.1-mini</span><span>5.1k</span><span>2.6k</span><span>1.7k</span><span>0.8k</span></div>
+                  <div class="row"><span>o3</span><span>3.7k</span><span>1.8k</span><span>0.8k</span><span>1.1k</span></div>
+                </div>
+                <div class="note">Daily, weekly, and monthly rollups all preserve the same time-series frame.</div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head" style="margin-bottom: 12px;">
+                  <div>
+                    <div class="panel-kicker">Design notes</div>
+                    <h3>What the new direction emphasizes</h3>
+                  </div>
+                </div>
+                <div class="bullets">
+                  <div class="bullet">Overall trend is visible first through the top edge of the stack.</div>
+                  <div class="bullet">Daily data remains the default, but weekly and monthly collapse the same chart cleanly.</div>
+                  <div class="bullet">The chart reads as a timeline, not as ranked bars or same-width buckets.</div>
+                </div>
+              </section>
+            </aside>
+          </section>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Codex Token Dashboard - Variance First</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f0e8;
+        --panel: rgba(255, 255, 255, 0.8);
+        --text: #18222d;
+        --muted: #63707d;
+        --line: rgba(24, 34, 45, 0.1);
+        --shadow: 0 28px 64px rgba(24, 34, 45, 0.12);
+        --accent: #0f766e;
+        --input: #2563eb;
+        --cached: #d97706;
+        --output: #7c3aed;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top right, rgba(15, 118, 110, 0.14), transparent 26%),
+          radial-gradient(circle at top left, rgba(37, 99, 235, 0.12), transparent 28%),
+          linear-gradient(180deg, #faf7f2 0%, var(--bg) 100%);
+      }
+
+      .frame {
+        width: 1440px;
+        height: 980px;
+        margin: 0 auto;
+        padding: 28px;
+      }
+
+      .shell {
+        width: 100%;
+        height: 100%;
+        border-radius: 32px;
+        overflow: hidden;
+        border: 1px solid rgba(24, 34, 45, 0.08);
+        background: linear-gradient(180deg, rgba(255,255,255,0.92), rgba(255,255,255,0.74));
+        box-shadow: var(--shadow);
+      }
+
+      .topbar, .content { padding-left: 30px; padding-right: 30px; }
+      .topbar {
+        display:flex; justify-content:space-between; align-items:center; gap:20px;
+        padding-top: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line);
+      }
+      h1 { margin:0; font-size: 22px; letter-spacing:-0.03em; }
+      .brand p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+      .actions { display:flex; gap:12px; align-items:center; }
+      .pill, .button, .card, .field, .panel {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        backdrop-filter: blur(16px);
+      }
+      .pill { padding:10px 14px; border-radius:999px; color:var(--muted); font-size:12px; font-weight:600; }
+      .button { padding:11px 16px; border-radius:999px; background:#0f766e; color:#fff; font-weight:700; font-size:13px; }
+      .content {
+        display:grid; gap:16px; padding-top: 24px; padding-bottom: 24px; height: calc(100% - 86px);
+        grid-template-rows: auto auto auto auto 1fr;
+      }
+      .hero {
+        display:flex; justify-content:space-between; align-items:end; gap:20px;
+        padding: 24px 26px; border-radius: 28px; background: linear-gradient(135deg, rgba(15,118,110,0.08), rgba(37,99,235,0.04));
+        border:1px solid rgba(24,34,45,0.08);
+      }
+      .eyebrow {
+        display:inline-flex; margin-bottom:10px; font-size:12px; font-weight:800; color:var(--accent);
+        text-transform:uppercase; letter-spacing:.08em;
+      }
+      .hero h2 { margin:0; max-width: 15ch; font-size:30px; line-height:1.03; letter-spacing:-0.04em; }
+      .hero p { margin:12px 0 0; max-width: 62ch; color:var(--muted); font-size:14px; line-height:1.5; }
+      .hero-meta { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
+      .controls {
+        display:grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap:14px;
+      }
+      .field {
+        padding:14px 16px 16px; border-radius: 18px; background: rgba(255,255,255,0.72);
+      }
+      .field span {
+        display:block; margin-bottom:10px; font-size:12px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.06em;
+      }
+      .field-value { display:flex; justify-content:space-between; align-items:center; gap:10px; font-weight:700; font-size:14px; }
+      .summary-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; }
+      .card {
+        border-radius: 20px; padding:18px; background: rgba(255,255,255,0.72);
+      }
+      .card .label { font-size:12px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+      .card .value { margin-top:14px; font-size:30px; font-weight:800; letter-spacing:-0.05em; }
+      .card .delta { margin-top:8px; font-size:13px; color:var(--muted); }
+      .main {
+        display:grid; grid-template-columns: 1.62fr 1fr; gap:16px; min-height: 0;
+      }
+      .panel {
+        border-radius: 28px; padding:22px; min-height:0; background: rgba(255,255,255,0.72);
+      }
+      .panel-head {
+        display:flex; justify-content:space-between; align-items:flex-start; gap:18px; margin-bottom:16px;
+      }
+      .panel-kicker {
+        font-size:12px; font-weight:800; color:var(--accent); text-transform:uppercase; letter-spacing:.08em;
+      }
+      .panel-head h3 { margin: 3px 0 0; font-size:20px; letter-spacing:-0.03em; }
+      .legend { display:flex; flex-wrap:wrap; gap:16px; margin-bottom:16px; color:var(--muted); font-size:13px; font-weight:600; }
+      .legend span { display:inline-flex; align-items:center; gap:8px; }
+      .swatch { width:12px; height:12px; border-radius:999px; }
+      .input { background: var(--input); }
+      .cached { background: var(--cached); }
+      .output { background: var(--output); }
+      .chart {
+        border-radius: 22px; border: 1px solid rgba(24,34,45,0.1);
+        background: linear-gradient(180deg, rgba(255,255,255,0.94), rgba(245,248,250,0.76));
+        padding: 18px 18px 14px;
+      }
+      .axis {
+        display:grid; grid-template-columns: 82px 1fr 66px; gap:14px;
+        color:var(--muted); font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em;
+        margin-bottom: 12px;
+      }
+      .timeline { display:grid; gap:10px; }
+      .row {
+        display:grid; grid-template-columns: 82px 1fr 66px; gap:14px; align-items:center;
+      }
+      .date { font-size:13px; font-weight:800; }
+      .track {
+        position:relative; height: 28px; border-radius:999px; background: rgba(24,34,45,0.07); overflow:hidden;
+      }
+      .bar {
+        display:flex; height:100%; border-radius:999px; overflow:hidden;
+      }
+      .bar.input { background: linear-gradient(180deg, #3b82f6, #2563eb); }
+      .bar.cached { background: linear-gradient(180deg, #f59e0b, #d97706); }
+      .bar.output { background: linear-gradient(180deg, #8b5cf6, #7c3aed); }
+      .track.mix1 { width: 82%; }
+      .track.mix2 { width: 54%; }
+      .track.mix3 { width: 96%; }
+      .track.mix4 { width: 12%; }
+      .track.mix5 { width: 38%; }
+      .track.mix6 { width: 68%; }
+      .track.mix7 { width: 48%; }
+      .track.mix8 { width: 74%; }
+      .track.mix9 { width: 62%; }
+      .track.mix10 { width: 88%; }
+      .track.mix11 { width: 100%; }
+      .track.mix12 { width: 57%; }
+      .zero {
+        position:absolute; inset: 6px 0; border-radius:999px;
+        background: linear-gradient(90deg, rgba(37,99,235,0.08), rgba(15,118,110,0.04));
+        border: 1px dashed rgba(24,34,45,0.12);
+      }
+      .bucket { font-size:12px; color:var(--muted); text-align:right; font-variant-numeric: tabular-nums; }
+      .subtext { margin-top: 12px; color:var(--muted); font-size:13px; line-height:1.5; }
+      .stack { display:grid; gap:16px; min-height:0; }
+      .table {
+        border-radius: 22px; overflow:hidden; border:1px solid rgba(24,34,45,0.1);
+      }
+      .table .row {
+        grid-template-columns: minmax(0, 1.45fr) repeat(4, minmax(0, 0.68fr));
+        padding: 14px 16px; border-top:1px solid rgba(24,34,45,0.08); font-size:13px;
+      }
+      .table .row.header {
+        border-top:0; background: rgba(15,118,110,0.06); font-size:12px; text-transform:uppercase; letter-spacing:.06em; font-weight:800; color:var(--muted);
+      }
+      .table .row span:last-child { text-align:right; }
+      .note {
+        margin-top:12px; padding:14px 16px; border-radius:18px; background: rgba(15,118,110,0.08); color:#12453f; font-size:13px; line-height:1.5;
+      }
+      .bullets {
+        display:grid; gap:10px; margin-top:12px;
+      }
+      .bullet {
+        padding:12px 14px; border-radius:14px; background: rgba(255,255,255,0.7); border:1px solid rgba(24,34,45,0.08); color:var(--muted); font-size:13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame">
+      <div class="shell">
+        <header class="topbar">
+          <div class="brand">
+            <h1>Codex Token Dashboard</h1>
+            <p>Daily token analytics from the workspace usage endpoint</p>
+          </div>
+          <div class="actions">
+            <div class="pill">Source: live analytics</div>
+            <button class="button" type="button">Refresh</button>
+          </div>
+        </header>
+
+        <main class="content">
+          <section class="hero">
+            <div>
+              <div class="eyebrow">Codex Analytics API</div>
+              <h2>Daily token usage starting April 1, 2026</h2>
+              <p>
+                Show daily totals with the chart width driven by overall usage, so the highest-use days
+                are immediately visible before you inspect the mix inside each bar.
+              </p>
+            </div>
+            <div class="hero-meta">
+              <div class="pill">Range: Apr 1 - Apr 12</div>
+              <div class="pill">UTC buckets</div>
+              <div class="pill">Model: All models</div>
+            </div>
+          </section>
+
+          <section class="controls">
+            <div class="field"><span>Start date</span><div class="field-value">2026-04-01 <span>▾</span></div></div>
+            <div class="field"><span>End date</span><div class="field-value">2026-04-12 <span>▾</span></div></div>
+            <div class="field"><span>Model</span><div class="field-value">All models <span>▾</span></div></div>
+            <div class="field"><span>Scope</span><div class="field-value">Workspace-wide <span>▾</span></div></div>
+          </section>
+
+          <section class="summary-grid">
+            <div class="card"><div class="label">Total tokens</div><div class="value">18.2k</div><div class="delta">Across the selected range</div></div>
+            <div class="card"><div class="label">Input</div><div class="value">10.1k</div><div class="delta">Largest contributor</div></div>
+            <div class="card"><div class="label">Cached input</div><div class="value">4.3k</div><div class="delta">Cache re-use appears stable</div></div>
+            <div class="card"><div class="label">Output</div><div class="value">3.8k</div><div class="delta">Rises on review-heavy days</div></div>
+          </section>
+
+          <section class="main">
+            <article class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-kicker">Daily chart</div>
+                  <h3>Stacked token usage by day</h3>
+                </div>
+                <div class="pill">12 rows</div>
+              </div>
+              <div class="legend">
+                <span><i class="swatch input"></i> Input</span>
+                <span><i class="swatch cached"></i> Cached input</span>
+                <span><i class="swatch output"></i> Output</span>
+              </div>
+              <div class="chart">
+                <div class="axis">
+                  <div>Day</div>
+                  <div>Total usage encoded by length</div>
+                  <div>Total</div>
+                </div>
+                <div class="timeline">
+                  <div class="row">
+                    <div class="date">Apr 1</div>
+                    <div class="track mix11">
+                      <div class="bar" style="width: 100%;">
+                        <div class="input" style="width: 52%"></div>
+                        <div class="cached" style="width: 21%"></div>
+                        <div class="output" style="width: 27%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.9k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 2</div>
+                    <div class="track mix10">
+                      <div class="bar" style="width: 82%;">
+                        <div class="input" style="width: 44%"></div>
+                        <div class="cached" style="width: 28%"></div>
+                        <div class="output" style="width: 28%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.5k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 3</div>
+                    <div class="track mix9">
+                      <div class="bar" style="width: 91%;">
+                        <div class="input" style="width: 61%"></div>
+                        <div class="cached" style="width: 14%"></div>
+                        <div class="output" style="width: 25%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">2.1k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 4</div>
+                    <div class="track mix4">
+                      <div class="zero"></div>
+                    </div>
+                    <div class="bucket">0</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 5</div>
+                    <div class="track mix5">
+                      <div class="bar" style="width: 62%;">
+                        <div class="input" style="width: 38%"></div>
+                        <div class="cached" style="width: 31%"></div>
+                        <div class="output" style="width: 31%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.2k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 6</div>
+                    <div class="track mix8">
+                      <div class="bar" style="width: 86%;">
+                        <div class="input" style="width: 57%"></div>
+                        <div class="cached" style="width: 18%"></div>
+                        <div class="output" style="width: 25%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.8k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 7</div>
+                    <div class="track mix6">
+                      <div class="bar" style="width: 77%;">
+                        <div class="input" style="width: 49%"></div>
+                        <div class="cached" style="width: 26%"></div>
+                        <div class="output" style="width: 25%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.6k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 8</div>
+                    <div class="track mix7">
+                      <div class="bar" style="width: 80%;">
+                        <div class="input" style="width: 55%"></div>
+                        <div class="cached" style="width: 12%"></div>
+                        <div class="output" style="width: 33%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.7k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 9</div>
+                    <div class="track mix5">
+                      <div class="bar" style="width: 58%;">
+                        <div class="input" style="width: 42%"></div>
+                        <div class="cached" style="width: 22%"></div>
+                        <div class="output" style="width: 36%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.4k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 10</div>
+                    <div class="track mix6">
+                      <div class="bar" style="width: 69%;">
+                        <div class="input" style="width: 48%"></div>
+                        <div class="cached" style="width: 20%"></div>
+                        <div class="output" style="width: 32%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.5k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 11</div>
+                    <div class="track mix10">
+                      <div class="bar" style="width: 92%;">
+                        <div class="input" style="width: 63%"></div>
+                        <div class="cached" style="width: 15%"></div>
+                        <div class="output" style="width: 22%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">2.0k</div>
+                  </div>
+                  <div class="row">
+                    <div class="date">Apr 12</div>
+                    <div class="track mix8">
+                      <div class="bar" style="width: 76%;">
+                        <div class="input" style="width: 46%"></div>
+                        <div class="cached" style="width: 19%"></div>
+                        <div class="output" style="width: 35%"></div>
+                      </div>
+                    </div>
+                    <div class="bucket">1.5k</div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <aside class="stack">
+              <section class="panel">
+                <div class="panel-head" style="margin-bottom: 12px;">
+                  <div>
+                    <div class="panel-kicker">Model drilldown</div>
+                    <h3>Totals across the selected range</h3>
+                  </div>
+                </div>
+                <div class="table">
+                  <div class="row header">
+                    <span>Model</span><span>Total</span><span>Input</span><span>Cached</span><span>Output</span>
+                  </div>
+                  <div class="row"><span>gpt-4.1</span><span>9.4k</span><span>5.7k</span><span>1.8k</span><span>1.9k</span></div>
+                  <div class="row"><span>gpt-4.1-mini</span><span>5.1k</span><span>2.6k</span><span>1.7k</span><span>0.8k</span></div>
+                  <div class="row"><span>o3</span><span>3.7k</span><span>1.8k</span><span>0.8k</span><span>1.1k</span></div>
+                </div>
+                <div class="note">
+                  This variant makes daily variance legible first. Stacking remains useful for composition, but the bar length now carries the main signal.
+                </div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head" style="margin-bottom: 12px;">
+                  <div>
+                    <div class="panel-kicker">Design notes</div>
+                    <h3>What changed</h3>
+                  </div>
+                </div>
+                <div class="bullets">
+                  <div class="bullet">Each day has a different overall bar length based on total tokens.</div>
+                  <div class="bullet">The chart reads more like a ranked timeline than a set of same-width cards.</div>
+                  <div class="bullet">Missing days still render as a visible zero bucket.</div>
+                </div>
+              </section>
+            </aside>
+          </section>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

@@ -17,6 +17,7 @@
         "Support an optional model filter and a grouped or drilldown model view.",
         "Default the scope view to an aggregate all-scopes view so the selected date range includes user-only days before drilldown.",
         "Normalize the returned data so the dashboard can render workspace-wide usage and future per-user rows without changing the view model.",
+        "Add Day, Week, and Month chart granularity modes that roll up the normalized daily rows in the browser.",
         "Keep the MVP focused on the documented usage source; do not infer unsupported fields."
       ],
       "acceptanceCriteria": [
@@ -24,7 +25,8 @@
         "The dashboard shows separate values for input, cached input, and output tokens.",
         "The dashboard can filter the rendered data by model.",
         "The dashboard defaults to an aggregate scope view and still lets the user drill into workspace or user data.",
-        "The dashboard renders a continuous stacked timeline across the selected date range and fills missing days with zero-value buckets.",
+        "The dashboard renders a stacked area time series across the selected date range and fills missing days with zero-value buckets.",
+        "The dashboard exposes Day, Week, and Month chart granularity options and preserves totals while the view changes.",
         "The first visible label for the April 1 bucket remains Apr 1 in UTC-based formatting.",
         "The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.",
         "The dashboard does not invent short-context or long-context values when the source API does not provide them.",
@@ -32,7 +34,7 @@
       ],
       "humeDesign": {
         "reviewed": true,
-        "notes": "Compact analytics page with a clear date-range header, summary cards, a scrollable stacked daily timeline, and a small model breakdown table. Keep the dashboard as a standalone repo."
+        "notes": "Compact analytics page with a clear date-range header, summary cards, a stacked area time series, Day/Week/Month granularity controls, and a small model breakdown table. Keep the dashboard as a standalone repo."
       },
       "fixtures": [
         "A deterministic Codex usage payload with at least daily rows from 2026-04-01 onward, at least two models, and token totals for input, cached input, and output.",
@@ -44,13 +46,13 @@
           "name": "Fast checks",
           "command": "npm run check",
           "status": "passed",
-          "evidence": "npm run check passed during migration."
+          "evidence": "npm run check passed on 2026-06-12."
         },
         {
           "name": "Targeted Playwright smoke",
           "command": "npm run smoke:ui:local",
-          "status": "pending",
-          "evidence": "To be re-run in the standalone repo."
+          "status": "passed",
+          "evidence": "npm run smoke:ui:local passed on 2026-06-12."
         }
       ],
       "crossPlatform": {
@@ -61,7 +63,7 @@
         "Short vs long context classification is intentionally out of scope for the MVP."
       ],
       "createdAt": "2026-06-11T23:00:00.000Z",
-      "updatedAt": "2026-06-11T23:00:00.000Z"
+      "updatedAt": "2026-06-12T00:30:00.000Z"
     }
   ]
 }

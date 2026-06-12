@@ -71,21 +71,21 @@ async function assertStaticPage(baseUrl) {
 }
 
 async function assertUsageContract(baseUrl) {
-  const report = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03`);
-  assertEqual(report.rowCount, 5, "usage rowCount");
-  assertEqual(report.totals.inputTokens, 4550, "usage inputTokens");
-  assertEqual(report.totals.cachedInputTokens, 950, "usage cachedInputTokens");
-  assertEqual(report.totals.outputTokens, 1870, "usage outputTokens");
-  assertEqual(report.totals.totalTokens, 7370, "usage totalTokens");
+  const report = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-05-17`);
+  assertEqual(report.rowCount, 9, "usage rowCount");
+  assertEqual(report.totals.inputTokens, 7690, "usage inputTokens");
+  assertEqual(report.totals.cachedInputTokens, 1670, "usage cachedInputTokens");
+  assertEqual(report.totals.outputTokens, 3240, "usage outputTokens");
+  assertEqual(report.totals.totalTokens, 12600, "usage totalTokens");
   assertEqual(report.availableModels.length, 4, "usage availableModels");
   assertEqual(report.availableScopes.length, 2, "usage availableScopes");
   assertEqual(report.rows[0].date, "2026-04-01", "usage first row date");
 
-  const filtered = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03&model=gpt-5.4%20medium`);
-  assertEqual(filtered.rowCount, 2, "filtered rowCount");
-  assertEqual(filtered.totals.totalTokens, 2750, "filtered totalTokens");
+  const filtered = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-05-17&model=gpt-5.4%20medium`);
+  assertEqual(filtered.rowCount, 3, "filtered rowCount");
+  assertEqual(filtered.totals.totalTokens, 4350, "filtered totalTokens");
 
-  const empty = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-04-03&model=does-not-exist`);
+  const empty = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-05-17&model=does-not-exist`);
   assertEqual(empty.rowCount, 0, "empty filtered rowCount");
 }
 

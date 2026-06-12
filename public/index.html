@@ -57,20 +57,30 @@
         <section class="summary-grid" id="usageSummaryCards" aria-label="Usage totals"></section>
 
         <section class="panel" aria-label="Daily usage">
-          <div class="section-header">
-            <div>
-              <span class="section-kicker">Daily chart</span>
-              <h3>Stacked token usage by day</h3>
+          <div class="section-header usage-chart-header">
+            <div class="usage-chart-title">
+              <span class="section-kicker">Usage chart</span>
+              <h3>Stacked token usage over time</h3>
+              <p class="section-meta usage-chart-summary" id="usageChartSummary">
+                Review the selected range as a stacked time series.
+              </p>
             </div>
-            <span class="section-meta" id="usageRowCount">0 rows</span>
+            <div class="usage-chart-controls">
+              <span class="section-meta" id="usageRowCount">0 buckets</span>
+              <div class="segmented-control" id="usageGranularityControl" role="group" aria-label="Chart granularity">
+                <button class="segmented-button" type="button" data-granularity="day" aria-pressed="true">Day</button>
+                <button class="segmented-button" type="button" data-granularity="week" aria-pressed="false">Week</button>
+                <button class="segmented-button" type="button" data-granularity="month" aria-pressed="false">Month</button>
+              </div>
+            </div>
           </div>
           <div class="legend" aria-label="Token categories">
             <span><i class="swatch swatch-input" aria-hidden="true"></i> Input</span>
             <span><i class="swatch swatch-cached" aria-hidden="true"></i> Cached input</span>
             <span><i class="swatch swatch-output" aria-hidden="true"></i> Output</span>
           </div>
-          <div class="usage-chart-scroll" id="usageDailyScroll" aria-label="Daily usage timeline">
-            <div id="usageDailyTimeline" class="usage-daily-timeline"></div>
+          <div class="usage-chart-scroll" id="usageDailyScroll" aria-label="Stacked usage area chart">
+            <svg id="usageDailyTimeline" class="usage-area-chart" aria-describedby="usageChartSummary"></svg>
           </div>
           <div class="state state-empty" id="usageEmptyState" hidden>
             <strong>No usage data for this filter</strong>

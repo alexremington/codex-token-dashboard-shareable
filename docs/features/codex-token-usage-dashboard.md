@@ -18,6 +18,8 @@ Manifest ID: codex-token-usage-dashboard
 - Default the scope view to an aggregate `All scopes` view so the selected date range includes every available day before the user drills into workspace or user data.
 - Normalize the returned data so the dashboard can render workspace-wide usage and future per-user rows without changing the view model.
 - Expand the daily visualization into a continuous date timeline that fills missing days with zero-value buckets.
+- Add client-side Day/Week/Month granularity control that keeps the same normalized server payload and rolls the visible chart up in the browser.
+- Render the chart as a stacked area time series whose top edge shows total usage and whose fills preserve the input, cached input, and output components.
 - Label daily buckets in UTC so the displayed day does not shift backward in negative-offset time zones.
 - Keep the MVP focused on the documented usage source; do not infer unsupported fields.
 
@@ -30,6 +32,9 @@ Manifest ID: codex-token-usage-dashboard
 - The dashboard renders a continuous day-by-day timeline for the selected date range, including zero-value buckets for missing days.
 - The first visible label for the April 1 bucket remains `Apr 1` in UTC-based formatting.
 - The dashboard keeps the Scope and Model controls populated from the full normalized usage dataset, even when a filter is already active.
+- The dashboard exposes Day, Week, and Month chart granularity options and updates the chart bucket count without changing the server contract.
+- The dashboard preserves zero-value buckets when a selected time range contains empty periods in any granularity.
+- The dashboard’s chart reads as a time series rather than a ranked bar display.
 - The dashboard does not show the loading and error states at the same time.
 - The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.
 - The dashboard does not invent short-context or long-context values when the source API does not provide them.
@@ -37,13 +42,22 @@ Manifest ID: codex-token-usage-dashboard
 
 ## Hume Design Direction
 
-- Minimalist, high-contrast, accessible direction: use a compact analytics workspace with clear summary cards, a scrollable stacked daily timeline, and a small model breakdown table.
+- Minimalist, high-contrast, accessible direction: use a compact analytics workspace with clear summary cards, a stacked area time series, and a small model breakdown table.
 - Required visible states: loading, empty, error, populated daily usage, and filtered usage.
-- Controls and interaction pattern: use standard date inputs and a model select; keep the controls visible without introducing a crowded toolbar.
-- Whitespace, no-overlap, and scroll criteria: all labels and chart buckets must remain readable at common desktop widths and on mobile; if content exceeds the viewport, the chart area must provide a clear horizontal scroll path.
+- Controls and interaction pattern: use standard date inputs, a model select, and a segmented chart granularity control; keep the controls visible without introducing a crowded toolbar.
+- Whitespace, no-overlap, and scroll criteria: all labels and chart geometry must remain readable at common desktop widths and on mobile; if content exceeds the viewport, the chart area must provide a clear scroll path.
 - Keyboard, focus, and contrast criteria: every control must be keyboard reachable, with visible focus rings and readable text contrast in both the chart and the summary blocks.
-- Desktop success criteria: the daily chart, model breakdown, and totals fit without clipped content at 1440 px wide.
+- Desktop success criteria: the chart, model breakdown, and totals fit without clipped content at 1440 px wide.
 - Mobile success criteria: the page stacks cleanly, keeps controls reachable, and never hides primary content below a non-scrollable container.
+
+## Implementation Tasks
+
+1. Add chart granularity state and segmented control wiring in the client.
+2. Build browser-side UTC rollups for day, week, and month buckets from the normalized rows.
+3. Replace the per-day bar strip with an inline SVG stacked area chart that preserves empty periods.
+4. Recompute summary cards and model breakdown from the filtered rows so they stay aligned with the current model, scope, date range, and granularity.
+5. Update the Playwright smoke assertions for the new chart behavior and the existing scope/model filters.
+6. Refresh layout and spacing rules so the new chart remains legible without hidden overflow.
 
 ## Fixtures
 
@@ -60,7 +74,7 @@ Manifest ID: codex-token-usage-dashboard
 
 ## Release Evidence
 
-- Fast check evidence: `npm run check` passed on 2026-06-11.
-- Playwright evidence: `npm run smoke:ui:local` passed on 2026-06-11.
+- Fast check evidence: `npm run check` passed on 2026-06-12.
+- Playwright evidence: `npm run smoke:ui:local` passed on 2026-06-12.
 - Release pipeline evidence: handled by repo closeout and launcher/runtime contract checks.
 - Known gaps: short vs long context classification is intentionally out of scope for the MVP.

@@ -300,6 +300,62 @@ a {
   margin-bottom: 10px;
 }
 
+.usage-chart-header {
+  align-items: flex-end;
+}
+
+.usage-chart-title {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.usage-chart-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.usage-chart-controls {
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+
+.segmented-control {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--usage-line-strong);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.72) inset;
+}
+
+.segmented-button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--usage-muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.segmented-button.is-active {
+  background: linear-gradient(135deg, var(--usage-brand), var(--usage-brand-strong));
+  color: white;
+  box-shadow: 0 10px 20px rgba(23, 107, 104, 0.18);
+}
+
+.segmented-button:focus {
+  outline: 3px solid rgba(41, 98, 255, 0.24);
+  outline-offset: 2px;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -335,25 +391,79 @@ a {
 }
 
 .usage-chart-scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 4px 2px 10px;
-  margin: 0 -2px 4px;
-  scrollbar-gutter: stable both-edges;
-}
-
-.usage-daily-timeline {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: clamp(72px, 8vw, 92px);
-  gap: 12px;
-  align-items: end;
-  min-width: max-content;
+  overflow: visible;
+  padding: 10px 0 12px;
+  margin: 0;
 }
 
 .usage-model-list {
   display: grid;
   gap: 10px;
+}
+
+.usage-area-chart {
+  display: block;
+  width: 100%;
+  min-height: 320px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(247, 250, 254, 0.98));
+}
+
+.usage-chart-backdrop {
+  fill: transparent;
+}
+
+.usage-chart-grid {
+  stroke: rgba(112, 132, 160, 0.18);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.usage-chart-baseline {
+  stroke: rgba(112, 132, 160, 0.42);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.usage-chart-axis-label {
+  fill: var(--usage-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.usage-chart-y-label {
+  text-anchor: end;
+}
+
+.usage-chart-x-label {
+  font-size: 11px;
+}
+
+.usage-area {
+  vector-effect: non-scaling-stroke;
+}
+
+.usage-area-input {
+  fill: rgba(41, 98, 255, 0.24);
+  stroke: rgba(41, 98, 255, 0.72);
+}
+
+.usage-area-cached {
+  fill: rgba(21, 170, 191, 0.24);
+  stroke: rgba(21, 170, 191, 0.72);
+}
+
+.usage-area-output {
+  fill: rgba(217, 119, 6, 0.24);
+  stroke: rgba(217, 119, 6, 0.72);
+}
+
+.usage-total-line {
+  fill: none;
+  stroke: rgba(16, 32, 51, 0.92);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
 }
 
 .usage-day-bucket {
@@ -523,6 +633,14 @@ a {
   .hero-meta {
     justify-content: flex-start;
   }
+
+  .usage-chart-header {
+    align-items: flex-start;
+  }
+
+  .usage-chart-controls {
+    justify-items: start;
+  }
 }
 
 @media (max-width: 760px) {
@@ -554,7 +672,24 @@ a {
     flex-direction: column;
   }
 
+  .usage-chart-controls {
+    width: 100%;
+  }
+
+  .segmented-control {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .segmented-button {
+    flex: 1 1 0;
+  }
+
   .usage-actions {
     gap: 8px;
+  }
+
+  .usage-area-chart {
+    min-height: 280px;
   }
 }

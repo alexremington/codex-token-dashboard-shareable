@@ -1,14 +1,28 @@
-const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
+  timeZone: "UTC"
+});
+
+const FULL_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC"
+});
+
+const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
   timeZone: "UTC"
 });
 
 const NUMBER_FORMATTER = new Intl.NumberFormat(undefined);
 const TOKEN_FORMATTER = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const DEFAULT_START_DATE = "2026-04-01";
+const DEFAULT_GRANULARITY = "day";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 const els = {
   refreshButton: document.getElementById("refreshButton"),
@@ -22,6 +36,7 @@ const els = {
   usageScopeSelect: document.getElementById("usageScopeSelect"),
   usageSummaryCards: document.getElementById("usageSummaryCards"),
   usageRowCount: document.getElementById("usageRowCount"),
+  usageChartSummary: document.getElementById("usageChartSummary"),
   usageDailyScroll: document.getElementById("usageDailyScroll"),
   usageDailyTimeline: document.getElementById("usageDailyTimeline"),
   usageEmptyState: document.getElementById("usageEmptyState"),
@@ -30,15 +45,19 @@ const els = {
   usageLoadingState: document.getElementById("usageLoadingState"),
   usageRetryButton: document.getElementById("usageRetryButton"),
   usageModelRows: document.getElementById("usageModelRows"),
-  usageModelCount: document.getElementById("usageModelCount")
+  usageModelCount: document.getElementById("usageModelCount"),
+  usageGranularityControl: document.getElementById("usageGranularityControl")
 };
+
+const granularityButtons = [...document.querySelectorAll("[data-granularity]")];
 
 const state = {
   report: null,
   loading: false,
   error: "",
   modelFilter: "",
-  scopeFilter: "all"
+  scopeFilter: "all",
+  granularity: DEFAULT_GRANULARITY
 };
 
 els.usageStartDate.value = DEFAULT_START_DATE;
@@ -53,9 +72,18 @@ els.usageScopeSelect.addEventListener("change", () => {
   state.scopeFilter = els.usageScopeSelect.value;
   renderReport();
 });
+for (const button of granularityButtons) {
+  button.addEventListener("click", () => {
+    const nextGranularity = String(button.dataset.granularity || DEFAULT_GRANULARITY);
+    if (state.granularity === nextGranularity) return;
+    state.granularity = nextGranularity;
+    updateGranularityControl();
+    renderReport();
+  });
+}
 els.refreshButton.addEventListener("click", loadReport);
 els.usageRetryButton.addEventListener("click", loadReport);
-
+updateGranularityControl();
 loadReport().catch((error) => {
   showError(error);
 });
@@ -72,7 +100,6 @@ function queueLoad() {
 async function loadReport() {
   const startDate = normalizeDateInput(els.usageStartDate.value, DEFAULT_START_DATE);
   const endDate = normalizeDateInput(els.usageEndDate.value, todayDateString());
-  const model = state.modelFilter;
 
   state.loading = true;
   state.error = "";
@@ -142,30 +169,31 @@ function renderReport() {
 
   const visibleRows = filterRows(report.rows, state.modelFilter, state.scopeFilter);
   const dailyRows = buildDailyTimeline(visibleRows, report.startDate, report.endDate);
+  const chartRows = buildGranularityTimeline(dailyRows, state.granularity);
   const modelRows = groupModelRows(visibleRows);
   const totals = sumRows(visibleRows);
-  const maxDailyTotal = dailyRows.reduce((max, row) => Math.max(max, row.totalTokens), 0) || 1;
-  const maxModelTotal = modelRows.reduce((max, row) => Math.max(max, row.totalTokens), 0) || 1;
+  const bucketLabel = bucketLabelFor(state.granularity);
 
   els.usageSourcePill.textContent = `Source: ${report.source === "api" ? "live API" : "fixture"}`;
-  els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate}${state.scopeFilter === "all" ? " · All scopes" : ` · ${scopeLabel(state.scopeFilter)}`}`;
+  els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate}${state.scopeFilter === "all" ? " · All scopes" : ` · ${scopeLabel(state.scopeFilter)}`} · ${granularityLabel(state.granularity)}`;
   els.usageIntro.textContent = report.source === "api"
-    ? "Live analytics are normalized on the server so the browser only sees a compact daily usage model."
+    ? "Live analytics are normalized on the server so the browser only sees a compact usage model."
     : "Fixture-backed analytics keep the dashboard deterministic for smoke coverage and local development.";
 
-  els.usageRowCount.textContent = `${NUMBER_FORMATTER.format(dailyRows.length)} day bucket${dailyRows.length === 1 ? "" : "s"}`;
-  els.usageModelCount.textContent = `${NUMBER_FORMATTER.format(modelRows.length)} models`;
+  els.usageRowCount.textContent = `${NUMBER_FORMATTER.format(chartRows.length)} ${bucketLabel}${chartRows.length === 1 ? "" : "s"}`;
+  els.usageModelCount.textContent = `${NUMBER_FORMATTER.format(modelRows.length)} model${modelRows.length === 1 ? "" : "s"}`;
+  els.usageChartSummary.textContent = buildChartSummary(chartRows, totals, state.granularity);
 
-  renderSummaryCards(totals, dailyRows.length, modelRows.length, report);
-  renderDailyTimeline(dailyRows, maxDailyTotal);
-  renderModelRows(modelRows, maxModelTotal);
+  renderSummaryCards(totals, chartRows.length, modelRows.length, report);
+  renderUsageChart(chartRows, totals, state.granularity);
+  renderModelRows(modelRows);
   updateEmptyState(visibleRows.length === 0);
-  updateRangeMetadata(report, visibleRows.length, modelRows.length);
+  updateRangeMetadata(report, visibleRows.length, modelRows.length, chartRows.length);
 }
 
-function renderSummaryCards(totals, dayCount, modelCount, report) {
+function renderSummaryCards(totals, bucketCount, modelCount, report) {
   const cards = [
-    { key: "input", label: "Input", value: formatTokens(totals.inputTokens), note: `${dayCount} day${dayCount === 1 ? "" : "s"} in range` },
+    { key: "input", label: "Input", value: formatTokens(totals.inputTokens), note: `${bucketCount} ${bucketLabelFor(state.granularity)}${bucketCount === 1 ? "" : "s"} in range` },
     { key: "cached-input", label: "Cached input", value: formatTokens(totals.cachedInputTokens), note: "Prompt caching contribution" },
     { key: "output", label: "Output", value: formatTokens(totals.outputTokens), note: `${modelCount} model${modelCount === 1 ? "" : "s"} represented` },
     { key: "total", label: "Total", value: formatTokens(totals.totalTokens), note: `${report.availableScopes.length ? report.availableScopes.length : 1} scope${report.availableScopes.length === 1 ? "" : "s"} available` }
@@ -186,33 +214,115 @@ function renderSummaryCards(totals, dayCount, modelCount, report) {
   );
 }
 
-function renderDailyTimeline(rows, maxTotal) {
-  els.usageDailyTimeline.replaceChildren(
-    ...rows.map((row) => {
-      const article = document.createElement("article");
-      article.className = "usage-day-bucket";
-      article.dataset.date = row.date;
-      article.dataset.totalTokens = String(row.totalTokens);
-      article.dataset.hasData = String(Boolean(row.hasData));
-      const barHeight = row.totalTokens > 0 ? Math.max(8, Math.round((row.totalTokens / maxTotal) * 100)) : 0;
-      const segments = row.totalTokens > 0 ? buildSegments(row) : "";
-      article.innerHTML = `
-        <div class="usage-day-total">${escapeHtml(formatTokens(row.totalTokens))}</div>
-        <div class="usage-day-bar-shell" aria-hidden="true">
-          <div class="usage-day-bar ${row.totalTokens === 0 ? "is-empty" : ""}" style="height: ${barHeight}%">${segments}</div>
-        </div>
-        <div class="usage-day-axis">
-          <strong>${escapeHtml(formatDate(row.date))}</strong>
-          <span>${row.hasData ? `${formatTokens(row.rowCount)} row${row.rowCount === 1 ? "" : "s"}` : "No usage"}</span>
-        </div>
-      `;
-      return article;
-    })
-  );
+function renderUsageChart(rows, totals, granularity) {
+  const svg = els.usageDailyTimeline;
+  const empty = rows.length === 0;
+  const zeroBucketCount = rows.filter((row) => row.totalTokens === 0).length;
+
+  svg.replaceChildren();
+  svg.dataset.bucketCount = String(rows.length);
+  svg.dataset.granularity = granularity;
+  svg.dataset.totalTokens = String(totals.totalTokens);
+  svg.dataset.zeroBucketCount = String(zeroBucketCount);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-labelledby", "usageChartTitle usageChartSummary");
+
+  if (empty) return;
+
+  const width = 1000;
+  const height = 320;
+  const margins = { top: 20, right: 24, bottom: 56, left: 72 };
+  const plotWidth = width - margins.left - margins.right;
+  const plotHeight = height - margins.top - margins.bottom;
+  const maxTotal = Math.max(...rows.map((row) => row.totalTokens), 1);
+  const xStep = rows.length > 1 ? plotWidth / (rows.length - 1) : 0;
+  const points = rows.map((row, index) => {
+    const x = rows.length > 1 ? margins.left + (index * xStep) : margins.left + plotWidth / 2;
+    return {
+      x,
+      input: row.inputTokens,
+      cached: row.inputTokens + row.cachedInputTokens,
+      total: row.totalTokens,
+      label: formatBucketAxisLabel(row, granularity)
+    };
+  });
+
+  const areaSets = buildStackedSeriesPoints(points, maxTotal, margins.top, plotHeight);
+  const tickValues = buildTickValues(maxTotal);
+
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(createSvgEl("title", { id: "usageChartTitle" }, `Stacked token usage over time`));
+  fragment.appendChild(createSvgEl("desc", {
+    id: "usageChartDesc"
+  }, `${granularityLabel(granularity)} stacked area chart across ${rows.length} buckets. Total usage ${formatTokens(totals.totalTokens)}.`));
+  fragment.appendChild(createSvgEl("rect", {
+    x: "0",
+    y: "0",
+    width: String(width),
+    height: String(height),
+    rx: "24",
+    class: "usage-chart-backdrop"
+  }));
+
+  for (const tick of tickValues) {
+    const y = margins.top + plotHeight - (tick.ratio * plotHeight);
+    fragment.appendChild(createSvgEl("line", {
+      x1: String(margins.left),
+      y1: String(y),
+      x2: String(width - margins.right),
+      y2: String(y),
+      class: tick.ratio === 0 ? "usage-chart-baseline" : "usage-chart-grid"
+    }));
+    fragment.appendChild(createSvgEl("text", {
+      x: String(margins.left - 12),
+      y: String(y + 4),
+      class: "usage-chart-axis-label usage-chart-y-label"
+    }, formatTokens(tick.value)));
+  }
+
+  fragment.appendChild(createSvgEl("path", {
+    d: buildAreaPath(areaSets.input.top, areaSets.input.bottom),
+    class: "usage-area usage-area-input"
+  }));
+  fragment.appendChild(createSvgEl("path", {
+    d: buildAreaPath(areaSets.cached.top, areaSets.cached.bottom),
+    class: "usage-area usage-area-cached"
+  }));
+  fragment.appendChild(createSvgEl("path", {
+    d: buildAreaPath(areaSets.output.top, areaSets.output.bottom),
+    class: "usage-area usage-area-output"
+  }));
+  fragment.appendChild(createSvgEl("path", {
+    d: buildLinePath(areaSets.total),
+    class: "usage-total-line"
+  }));
+
+  points.forEach((point, index) => {
+    if (!shouldShowBucketLabel(index, points.length)) return;
+    fragment.appendChild(createSvgEl("text", {
+      x: String(point.x),
+      y: String(height - 18),
+      class: "usage-chart-axis-label usage-chart-x-label",
+      "text-anchor": "middle"
+    }, point.label));
+  });
+
+  fragment.appendChild(createSvgEl("line", {
+    x1: String(margins.left),
+    y1: String(margins.top + plotHeight),
+    x2: String(width - margins.right),
+    y2: String(margins.top + plotHeight),
+    class: "usage-chart-baseline"
+  }));
+
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.appendChild(fragment);
 }
 
-function renderModelRows(rows, maxTotal) {
+function renderModelRows(rows) {
   const totalAcrossModels = rows.reduce((sum, item) => sum + item.totalTokens, 0) || 1;
+  const maxTotal = rows.reduce((max, row) => Math.max(max, row.totalTokens), 1);
   els.usageModelRows.replaceChildren(
     ...rows.map((row) => {
       const article = document.createElement("article");
@@ -244,18 +354,30 @@ function renderModelRows(rows, maxTotal) {
 }
 
 function updateEmptyState(isEmpty) {
-  els.usageDailyTimeline.hidden = false;
+  els.usageDailyScroll.hidden = isEmpty;
   els.usageModelRows.hidden = isEmpty;
   els.usageEmptyState.hidden = !isEmpty;
   els.usageErrorState.hidden = true;
 }
 
-function updateRangeMetadata(report, rowCount, modelCount) {
+function updateRangeMetadata(report, rowCount, modelCount, bucketCount) {
   els.usageIntro.dataset.rowCount = String(rowCount);
   els.usageIntro.dataset.modelCount = String(modelCount);
+  els.usageChartSummary.dataset.bucketCount = String(bucketCount);
   if (state.scopeFilter !== "all" && report.scopeTotals?.length) {
     const selectedScope = report.scopeTotals.find((entry) => entry.scopeType === state.scopeFilter);
-    els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate} · ${selectedScope?.scopeLabel || scopeLabel(state.scopeFilter)}`;
+    els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate} · ${selectedScope?.scopeLabel || scopeLabel(state.scopeFilter)} · ${granularityLabel(state.granularity)}`;
+  }
+}
+
+function updateGranularityControl() {
+  for (const button of granularityButtons) {
+    const active = String(button.dataset.granularity || DEFAULT_GRANULARITY) === state.granularity;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  if (els.usageGranularityControl) {
+    els.usageGranularityControl.dataset.granularity = state.granularity;
   }
 }
 
@@ -275,7 +397,7 @@ function showError(error) {
   els.usageErrorMessage.textContent = state.error;
   els.usageErrorState.hidden = false;
   els.usageEmptyState.hidden = true;
-  els.usageDailyTimeline.hidden = true;
+  els.usageDailyScroll.hidden = true;
   els.usageModelRows.hidden = true;
   updateLoadingState();
 }
@@ -362,6 +484,59 @@ function buildDailyTimeline(rows, startDate, endDate) {
   return timeline;
 }
 
+function buildGranularityTimeline(dailyRows, granularity) {
+  if (!dailyRows.length) return [];
+
+  const bucketMap = new Map();
+  for (const row of dailyRows) {
+    const date = parseUtcDateKey(row.date);
+    if (!date) continue;
+    const bucketStart = startOfGranularity(date, granularity);
+    const key = formatIsoDate(bucketStart);
+    const current = bucketMap.get(key) || {
+      bucketStart: key,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      rowCount: 0,
+      dayCount: 0,
+      hasData: false
+    };
+
+    current.inputTokens += row.inputTokens;
+    current.cachedInputTokens += row.cachedInputTokens;
+    current.outputTokens += row.outputTokens;
+    current.totalTokens += row.totalTokens;
+    current.rowCount += row.rowCount;
+    current.dayCount += 1;
+    current.hasData = current.hasData || row.hasData;
+    bucketMap.set(key, current);
+  }
+
+  const firstBucket = startOfGranularity(parseUtcDateKey(dailyRows[0].date), granularity);
+  const lastBucket = startOfGranularity(parseUtcDateKey(dailyRows[dailyRows.length - 1].date), granularity);
+  const timeline = [];
+
+  for (let cursor = new Date(firstBucket.getTime()); cursor <= lastBucket; cursor = addGranularity(cursor, granularity)) {
+    const key = formatIsoDate(cursor);
+    const current = bucketMap.get(key);
+    timeline.push({
+      bucketStart: key,
+      inputTokens: current?.inputTokens || 0,
+      cachedInputTokens: current?.cachedInputTokens || 0,
+      outputTokens: current?.outputTokens || 0,
+      totalTokens: current?.totalTokens || 0,
+      rowCount: current?.rowCount || 0,
+      dayCount: current?.dayCount || 0,
+      hasData: Boolean(current),
+      label: formatBucketAxisLabelFromDate(cursor, granularity)
+    });
+  }
+
+  return timeline;
+}
+
 function groupModelRows(rows) {
   const modelMap = new Map();
   for (const row of rows) {
@@ -398,19 +573,135 @@ function sumRows(rows) {
   });
 }
 
-function buildSegments(row) {
-  const rowTotal = Math.max(1, row.totalTokens);
-  const inputWidth = Math.max(0, Math.round((row.inputTokens / rowTotal) * 100));
-  const cachedWidth = Math.max(0, Math.round((row.cachedInputTokens / rowTotal) * 100));
-  const outputWidth = Math.max(0, Math.round((row.outputTokens / rowTotal) * 100));
-  const widths = [inputWidth, cachedWidth, outputWidth];
-  const totalWidth = widths.reduce((sum, value) => sum + value, 0);
-  const adjustedInput = inputWidth + Math.max(0, 100 - totalWidth);
-  return [
-    `<span class="usage-segment input" style="width: ${adjustedInput}%"></span>`,
-    `<span class="usage-segment cached" style="width: ${cachedWidth}%"></span>`,
-    `<span class="usage-segment output" style="width: ${outputWidth}%"></span>`
-  ].join("");
+function buildStackedSeriesPoints(points, maxTotal, topOffset, plotHeight) {
+  const scaleY = (value) => topOffset + plotHeight - (value / maxTotal) * plotHeight;
+  const zero = points.map((point) => ({ x: point.x, y: scaleY(0) }));
+  const inputTop = points.map((point) => ({ x: point.x, y: scaleY(point.input) }));
+  const cachedTop = points.map((point) => ({ x: point.x, y: scaleY(point.cached) }));
+  const totalTop = points.map((point) => ({ x: point.x, y: scaleY(point.total) }));
+
+  return {
+    input: {
+      top: inputTop,
+      bottom: zero
+    },
+    cached: {
+      top: cachedTop,
+      bottom: inputTop
+    },
+    output: {
+      top: totalTop,
+      bottom: cachedTop
+    },
+    total: totalTop
+  };
+}
+
+function buildAreaPath(topPoints, bottomPoints) {
+  if (!topPoints.length) return "";
+
+  let d = `M ${formatPoint(bottomPoints[0])} L ${formatPoint(topPoints[0])}`;
+  for (let index = 1; index < topPoints.length; index += 1) {
+    d += ` L ${formatPoint(topPoints[index])}`;
+  }
+  for (let index = bottomPoints.length - 1; index >= 0; index -= 1) {
+    d += ` L ${formatPoint(bottomPoints[index])}`;
+  }
+  d += " Z";
+  return d;
+}
+
+function buildLinePath(points) {
+  if (!points.length) return "";
+  let d = `M ${formatPoint(points[0])}`;
+  for (let index = 1; index < points.length; index += 1) {
+    d += ` L ${formatPoint(points[index])}`;
+  }
+  return d;
+}
+
+function buildTickValues(maxTotal) {
+  const values = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ({
+    ratio,
+    value: Math.round(maxTotal * ratio)
+  }));
+  return values;
+}
+
+function shouldShowBucketLabel(index, total) {
+  if (total <= 12) return true;
+  const step = Math.max(2, Math.ceil(total / 6));
+  return index === 0 || index === total - 1 || index % step === 0;
+}
+
+function buildChartSummary(rows, totals, granularity) {
+  if (!rows.length) return "No usage buckets are available for the selected filters.";
+  const start = rows[0].bucketStart;
+  const end = rows[rows.length - 1].bucketStart;
+  return `${NUMBER_FORMATTER.format(rows.length)} ${granularityLabel(granularity)} bucket${rows.length === 1 ? "" : "s"} from ${formatDateRange(start, end)} with ${formatTokens(totals.totalTokens)} total tokens.`;
+}
+
+function formatBucketAxisLabel(row, granularity) {
+  return formatBucketAxisLabelFromDate(parseUtcDateKey(row.bucketStart), granularity);
+}
+
+function formatBucketAxisLabelFromDate(date, granularity) {
+  if (!date) return "";
+  if (granularity === "month") return MONTH_LABEL_FORMATTER.format(date);
+  return SHORT_DATE_FORMATTER.format(date);
+}
+
+function bucketLabelFor(granularity) {
+  return granularity === "month" ? "month bucket" : granularity === "week" ? "week bucket" : "day bucket";
+}
+
+function granularityLabel(granularity) {
+  if (granularity === "week") return "Weekly";
+  if (granularity === "month") return "Monthly";
+  return "Daily";
+}
+
+function formatDateRange(startDate, endDate) {
+  const start = parseUtcDateKey(startDate);
+  const end = parseUtcDateKey(endDate);
+  if (!start || !end) return `${startDate} to ${endDate}`;
+  return `${FULL_DATE_FORMATTER.format(start)} to ${FULL_DATE_FORMATTER.format(end)}`;
+}
+
+function startOfGranularity(date, granularity) {
+  if (!date) return null;
+  if (granularity === "month") {
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+  }
+  if (granularity === "week") {
+    const utcDay = date.getUTCDay();
+    const offset = (utcDay + 6) % 7;
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - offset));
+  }
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+function addGranularity(date, granularity) {
+  if (granularity === "month") {
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+  }
+  if (granularity === "week") {
+    return addUtcDays(date, 7);
+  }
+  return addUtcDays(date, 1);
+}
+
+function createSvgEl(tagName, attributes = {}, textContent = "") {
+  const node = document.createElementNS(SVG_NS, tagName);
+  for (const [key, value] of Object.entries(attributes)) {
+    node.setAttribute(key, value);
+  }
+  if (textContent) node.textContent = textContent;
+  return node;
+}
+
+function formatPoint(point) {
+  return `${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
 }
 
 function percentOfRow(value, total) {
@@ -420,12 +711,6 @@ function percentOfRow(value, total) {
 
 function formatTokens(value) {
   return TOKEN_FORMATTER.format(Math.round(Number(value || 0)));
-}
-
-function formatDate(value) {
-  const date = parseUtcDateKey(value);
-  if (!date) return value;
-  return DATE_FORMATTER.format(date);
 }
 
 function normalizeDateInput(value, fallback) {

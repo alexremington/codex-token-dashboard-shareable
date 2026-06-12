@@ -9,6 +9,9 @@ try {
 }
 
 const baseUrl = process.env.CODEX_TOKEN_DASHBOARD_URL || "http://127.0.0.1:5195";
+const EXPECTED_TOTAL = 12600;
+const EXPECTED_WORKSPACE_TOTAL = 6150;
+const EXPECTED_MODEL_TOTAL = 4350;
 
 main().catch((error) => {
   console.error(error);
@@ -22,6 +25,7 @@ async function main() {
     await page.goto(baseUrl, { waitUntil: "networkidle" });
     await page.locator("#usageStartDate").waitFor({ state: "visible", timeout: 10000 });
     await assertDashboardLoaded(page);
+    await assertGranularityModes(page);
     await assertFiltersWork(page);
     const reachability = await visibleInteractiveReachability(page);
     if (reachability.broken.length) {
@@ -53,28 +57,6 @@ async function assertDashboardLoaded(page) {
     throw new Error(`Expected the dashboard to default to all scopes, got ${scopeValue}`);
   }
 
-  await page.getByLabel("End date").fill("2026-04-03");
-  await page.waitForFunction(() => {
-    const pill = document.querySelector("#usageRangePill");
-    return String(pill?.textContent || "").includes("2026-04-03");
-  }, null, { timeout: 10000 });
-
-  const rows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
-  const modelRows = await page.locator("#usageModelRows .usage-model-row").count();
-  if (rows !== 3) throw new Error(`Expected 3 daily buckets, got ${rows}`);
-  if (modelRows !== 4) throw new Error(`Expected 4 model rows, got ${modelRows}`);
-
-  const firstLabel = await page.locator("#usageDailyTimeline .usage-day-axis strong").first().textContent();
-  if (!String(firstLabel || "").includes("Apr 1") || String(firstLabel || "").includes("Mar 31")) {
-    throw new Error(`Expected UTC label for the first bucket to stay on Apr 1, got ${firstLabel}`);
-  }
-
-  const activeDayBucket = page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]');
-  const activeDayTotal = await activeDayBucket.getAttribute("data-total-tokens");
-  if (activeDayTotal !== "2120") {
-    throw new Error(`Expected the selected range to include Apr 2 in the default aggregate view, got ${activeDayTotal}`);
-  }
-
   await assertSelectOptions(page, "#usageModelSelect", [
     "All models",
     "gpt-5.4 medium",
@@ -83,62 +65,65 @@ async function assertDashboardLoaded(page) {
     "gpt-5.5 xfast"
   ]);
   await assertSelectOptions(page, "#usageScopeSelect", ["All scopes", "Users", "Workspace"]);
-  const scopeVisible = await page.locator("#usageScopeControl").isVisible();
-  if (!scopeVisible) {
-    throw new Error("Expected the Scope control to be visible when both scope types are present.");
+
+  const granularityButtons = page.locator("#usageGranularityControl .segmented-button");
+  if (await granularityButtons.count() !== 3) {
+    throw new Error("Expected Day, Week, and Month granularity buttons.");
+  }
+  const activeGranularity = await granularityButtons.evaluateAll((buttons) => buttons.map((button) => ({
+    text: button.textContent.trim(),
+    pressed: button.getAttribute("aria-pressed")
+  })));
+  const activeDay = activeGranularity.find((entry) => entry.text === "Day");
+  if (!activeDay || activeDay.pressed !== "true") {
+    throw new Error(`Expected the default chart granularity to be Day, got ${JSON.stringify(activeGranularity)}`);
   }
 
-  await assertSummaryValue(page, "total", 7370);
+  await page.getByLabel("End date").fill("2026-05-17");
+  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_TOTAL), zeroBucketCount: "40" });
 
-  await page.locator("#usageScopeSelect").selectOption("workspace");
-  await page.waitForFunction(() => {
-    const bucket = document.querySelector('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]');
-    return bucket?.getAttribute("data-total-tokens") === "0";
-  }, null, { timeout: 10000 });
-  await assertSummaryValue(page, "total", 5250);
+  const svgClass = await page.locator("#usageDailyTimeline").getAttribute("class");
+  if (!String(svgClass || "").includes("usage-area-chart")) {
+    throw new Error(`Expected the chart to render as an SVG area chart, got class ${svgClass}`);
+  }
 
-  await page.locator("#usageScopeSelect").selectOption("user");
-  await page.waitForFunction(() => {
-    const bucket = document.querySelector('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]');
-    return bucket?.getAttribute("data-total-tokens") === "2120";
-  }, null, { timeout: 10000 });
-  const userRows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
-  if (userRows !== 3) {
-    throw new Error(`Expected 3 daily buckets after switching to user scope, got ${userRows}`);
+  const areaPaths = await page.locator("#usageDailyTimeline path.usage-area").count();
+  const totalLinePaths = await page.locator("#usageDailyTimeline path.usage-total-line").count();
+  const barBuckets = await page.locator(".usage-day-bucket").count();
+  if (areaPaths !== 3 || totalLinePaths !== 1 || barBuckets !== 0) {
+    throw new Error(`Expected a stacked area chart with no bar buckets, got areaPaths=${areaPaths}, totalLinePaths=${totalLinePaths}, barBuckets=${barBuckets}`);
   }
-  const userMissingDay = await page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-01"]').getAttribute("data-total-tokens");
-  const userActiveDay = await page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]').getAttribute("data-total-tokens");
-  if (userMissingDay !== "0" || userActiveDay !== "2120") {
-    throw new Error(`Expected the user scope timeline to keep zero buckets and the Apr 2 total, got ${userMissingDay}, ${userActiveDay}`);
+
+  const firstLabel = await page.locator("#usageDailyTimeline text.usage-chart-x-label").first().textContent();
+  if (!String(firstLabel || "").includes("Apr 1")) {
+    throw new Error(`Expected UTC label for the first bucket to stay on Apr 1, got ${firstLabel}`);
   }
-  await assertSummaryValue(page, "total", 2120);
+}
+
+async function assertGranularityModes(page) {
+  await clickGranularity(page, "Week", { bucketCount: "7", zeroBucketCount: "1", totalTokens: String(EXPECTED_TOTAL) });
+  await clickGranularity(page, "Month", { bucketCount: "2", zeroBucketCount: "0", totalTokens: String(EXPECTED_TOTAL) });
+  await clickGranularity(page, "Day", { bucketCount: "47", zeroBucketCount: "40", totalTokens: String(EXPECTED_TOTAL) });
 }
 
 async function assertFiltersWork(page) {
-  await page.locator("#usageScopeSelect").selectOption("all");
-  await page.waitForTimeout(100);
-  await page.locator("#usageModelSelect").selectOption("gpt-5.4 medium");
-  await page.waitForTimeout(100);
-  let rows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
-  if (rows !== 3) {
-    throw new Error(`Expected 3 daily buckets after model filter, got ${rows}`);
-  }
-  await assertSummaryValue(page, "total", 2750);
+  await page.locator("#usageScopeSelect").selectOption("workspace");
+  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_WORKSPACE_TOTAL), zeroBucketCount: "44" });
+  await assertSummaryValue(page, "total", EXPECTED_WORKSPACE_TOTAL);
 
-  await page.getByLabel("End date").fill("2026-04-02");
-  await page.waitForFunction(() => {
-    const pill = document.querySelector("#usageRangePill");
-    return String(pill?.textContent || "").includes("2026-04-02");
-  }, null, { timeout: 10000 });
-  rows = await page.locator("#usageDailyTimeline .usage-day-bucket").count();
-  if (rows !== 2) {
-    throw new Error(`Expected 2 daily buckets after date filter, got ${rows}`);
+  await page.locator("#usageScopeSelect").selectOption("all");
+  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_TOTAL), zeroBucketCount: "40" });
+
+  await page.locator("#usageModelSelect").selectOption("gpt-5.4 medium");
+  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_MODEL_TOTAL), zeroBucketCount: "44" });
+  await assertSummaryValue(page, "total", EXPECTED_MODEL_TOTAL);
+
+  await page.getByLabel("End date").fill("2026-04-24");
+  await waitForChartState(page, { bucketCount: "24", totalTokens: String(2750), zeroBucketCount: "22" });
+  const modelSelected = await page.locator("#usageModelSelect").inputValue();
+  if (modelSelected !== "gpt-5.4 medium") {
+    throw new Error(`Expected the model filter to remain selected, got ${modelSelected}`);
   }
-  const zeroBucket = await page.locator('#usageDailyTimeline .usage-day-bucket[data-date="2026-04-02"]').getAttribute("data-total-tokens");
-  if (zeroBucket !== "0") {
-    throw new Error(`Expected the filtered-out day to remain zero in the continuous timeline, got ${zeroBucket}`);
-  }
-  await assertSummaryValue(page, "total", 1450);
 
   await assertSelectOptions(page, "#usageModelSelect", [
     "All models",
@@ -148,6 +133,23 @@ async function assertFiltersWork(page) {
     "gpt-5.5 xfast"
   ]);
   await assertSelectOptions(page, "#usageScopeSelect", ["All scopes", "Users", "Workspace"]);
+}
+
+async function clickGranularity(page, label, expected) {
+  await page.getByRole("button", { name: label, exact: true }).click();
+  await waitForChartState(page, expected);
+  const pressed = await page.getByRole("button", { name: label, exact: true }).getAttribute("aria-pressed");
+  if (pressed !== "true") {
+    throw new Error(`Expected ${label} to become the active granularity, got aria-pressed=${pressed}`);
+  }
+}
+
+async function waitForChartState(page, expected) {
+  await page.waitForFunction((params) => {
+    const chart = document.querySelector("#usageDailyTimeline");
+    if (!chart) return false;
+    return Object.entries(params).every(([key, value]) => chart.getAttribute(`data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`) === value);
+  }, expected, { timeout: 10000 });
 }
 
 async function assertSummaryValue(page, key, expected) {

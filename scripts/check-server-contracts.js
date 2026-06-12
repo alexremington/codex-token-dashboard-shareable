@@ -6,17 +6,20 @@ const http = require("node:http");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
-const { codexUsageDashboardSmokeFixture } = require("../tests/fixtures/codex-usage-dashboard");
+const {
+  codexUsageDashboardSmokeFixture,
+  createCompletedCodexSessionFixture
+} = require("../tests/fixtures/codex-usage-dashboard");
 const { buildRuntimeFingerprint, getCheckoutIdentity } = require("./runtime-fingerprint");
 
 const PROJECT_DIR = path.resolve(__dirname, "..");
 const SERVER_SCRIPT = path.join("server", "server.js");
 const PUBLIC_DIR = path.join(PROJECT_DIR, "public");
 const APP_ID = "codex-token-dashboard";
-const API_CONTRACT_VERSION = "codex-token-dashboard-usage-contract-v1";
+const API_CONTRACT_VERSION = "codex-token-dashboard-usage-contract-v2";
 const CHECKOUT_IDENTITY = getCheckoutIdentity(PROJECT_DIR);
 const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
-  featureVersion: "codex-token-dashboard-v2",
+  featureVersion: "codex-token-dashboard-v3",
   checkoutIdentity: CHECKOUT_IDENTITY
 });
 
@@ -32,8 +35,10 @@ async function main() {
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "codex-token-dashboard-contracts-"));
-  const fixturePath = path.join(tempDir, "codex-usage-dashboard.json");
-  await fs.writeFile(fixturePath, JSON.stringify(codexUsageDashboardSmokeFixture(), null, 2));
+  const sessionRoot = path.join(tempDir, "sessions");
+  const dbPath = path.join(tempDir, "codex-usage-ledger.sqlite");
+  await writeSessionFixtures(sessionRoot);
+  await assertSessionLedgerPersistence(sessionRoot, dbPath);
 
   serverProcess = childProcess.spawn(process.execPath, [SERVER_SCRIPT], {
     cwd: PROJECT_DIR,
@@ -42,8 +47,8 @@ async function main() {
       HOST: "127.0.0.1",
       PORT: String(port),
       CODEX_TOKEN_DASHBOARD_STATIC_DIR: PUBLIC_DIR,
-      CODEX_USAGE_SOURCE: "fixture",
-      CODEX_USAGE_FIXTURE_PATH: fixturePath
+      CODEX_SESSION_LOG_ROOT: sessionRoot,
+      CODEX_USAGE_DB_PATH: dbPath
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -52,17 +57,18 @@ async function main() {
   try {
     const health = await waitForHealth(baseUrl, logs);
     assertEqual(health.appId, APP_ID, "health appId");
-    assertEqual(health.featureVersion, "codex-token-dashboard-v2", "health featureVersion");
+    assertEqual(health.featureVersion, "codex-token-dashboard-v3", "health featureVersion");
     assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "health apiContractVersion");
     assertEqual(health.runtimeFingerprint, EXPECTED_RUNTIME_STATE.runtimeFingerprint, "health runtimeFingerprint");
     assertEqual(health.codexUsageDashboard, true, "health codexUsageDashboard");
     assertEqual(health.codexUsageProxy, true, "health codexUsageProxy");
+    assertEqual(health.codexUsageLedger, true, "health codexUsageLedger");
 
     await assertStaticPage(baseUrl);
     await assertCommandLaunchersExecutable();
-    await assertLauncherSurvivesShellExit();
-    await assertLauncherReplacesStaleRuntime();
-    await assertUsageContract(baseUrl);
+    await assertLauncherSurvivesShellExit(sessionRoot, dbPath);
+    await assertLauncherReplacesStaleRuntime(sessionRoot, dbPath);
+    await assertUsageContract(baseUrl, sessionRoot, dbPath);
     await assertAnalyticsApiRequestRegression();
   } finally {
     await stopProcess(serverProcess);
@@ -72,7 +78,83 @@ async function main() {
   console.log("Server contract checks passed.");
 }
 
-async function assertLauncherSurvivesShellExit() {
+async function writeSessionFixtures(sessionRoot) {
+  await fs.mkdir(path.join(sessionRoot, "nested"), { recursive: true });
+  await fs.writeFile(path.join(sessionRoot, "session-a.jsonl"), codexUsageDashboardSmokeFixture());
+  await fs.writeFile(path.join(sessionRoot, "nested", "session-b.jsonl"), createCompletedCodexSessionFixture({
+    sessionId: "019ebc36-3560-77f2-82d0-4692b1fea014",
+    parentThreadId: "019ebc2d-2f07-77c3-a745-32901f2e040d",
+    timestamp: "2026-04-08T14:35:45.000Z",
+    originator: "codex-cli",
+    cliVersion: "0.139.0",
+    model: "gpt-5.4 medium",
+    firstTokens: {
+      input_tokens: 620,
+      cached_input_tokens: 80,
+      output_tokens: 100,
+      total_tokens: 800
+    },
+    finalTokens: {
+      input_tokens: 740,
+      cached_input_tokens: 120,
+      output_tokens: 140,
+      total_tokens: 1000
+    },
+    durationMs: 980,
+    timeToFirstTokenMs: 240,
+    lastMessage: "Completed the session tracker implementation."
+  }));
+  await fs.writeFile(path.join(sessionRoot, "session-c.jsonl"), createCompletedCodexSessionFixture({
+    sessionId: "019ebc37-3560-77f2-82d0-4692b1fea015",
+    parentThreadId: "019ebc2d-2f07-77c3-a745-32901f2e040d",
+    timestamp: "2026-05-02T14:35:45.000Z",
+    originator: "codex-tui",
+    cliVersion: "0.139.0",
+    model: "gpt-5.4 mini low",
+    firstTokens: {
+      input_tokens: 430,
+      cached_input_tokens: 70,
+      output_tokens: 90,
+      total_tokens: 590
+    },
+    finalTokens: {
+      input_tokens: 520,
+      cached_input_tokens: 110,
+      output_tokens: 170,
+      total_tokens: 800
+    },
+    durationMs: 860,
+    timeToFirstTokenMs: 210,
+    lastMessage: "Verified the historical usage ledger."
+  }));
+}
+
+async function assertSessionLedgerPersistence(sessionRoot, dbPath) {
+  const first = await buildSessionLedgerReport({ sessionRoot, dbPath });
+  if (first.rowCount !== 3) {
+    throw new Error(`Expected 3 ingested sessions on first pass, got ${first.rowCount}`);
+  }
+  assertEqual(first.totals.totalTokens, 4020, "ledger first pass totalTokens");
+  assertEqual(first.availableModels.length, 3, "ledger first pass availableModels");
+
+  const second = await buildSessionLedgerReport({ sessionRoot, dbPath });
+  assertEqual(second.rowCount, first.rowCount, "ledger replay rowCount");
+  assertEqual(second.totals.totalTokens, first.totals.totalTokens, "ledger replay totalTokens");
+  assertEqual(second.availableOriginators.length, first.availableOriginators.length, "ledger replay originators");
+}
+
+async function buildSessionLedgerReport({ sessionRoot, dbPath }) {
+  const { buildCodexUsageReport } = require("../server/codex-usage");
+  return buildCodexUsageReport({
+    sessionRoot,
+    dbPath,
+    startDate: "2026-04-01",
+    endDate: "2026-06-12",
+    usageSource: "auto"
+  });
+}
+
+async function assertLauncherSurvivesShellExit(sessionRoot, dbPath) {
   const launcherPort = await getFreePort();
   const launcherUrl = `http://127.0.0.1:${launcherPort}`;
   const launcherProcess = childProcess.spawn(process.execPath, [path.join(PROJECT_DIR, "scripts", "launch-local-app.js")], {
@@ -80,7 +162,9 @@ async function assertLauncherSurvivesShellExit() {
     env: {
       ...process.env,
       CODEX_TOKEN_DASHBOARD_PORT: String(launcherPort),
-      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1"
+      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1",
+      CODEX_SESSION_LOG_ROOT: sessionRoot,
+      CODEX_USAGE_DB_PATH: dbPath
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -95,7 +179,7 @@ async function assertLauncherSurvivesShellExit() {
 
     health = await waitForPostExitHealth(launcherUrl, logs);
     assertEqual(health.appId, APP_ID, "launcher health appId");
-    assertEqual(health.featureVersion, "codex-token-dashboard-v2", "launcher health featureVersion");
+    assertEqual(health.featureVersion, "codex-token-dashboard-v3", "launcher health featureVersion");
     assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "launcher health apiContractVersion");
     assertEqual(health.runtimeFingerprint, EXPECTED_RUNTIME_STATE.runtimeFingerprint, "launcher health runtimeFingerprint");
     assertEqual(health.codexUsageDashboard, true, "launcher health codexUsageDashboard");
@@ -110,7 +194,7 @@ async function assertLauncherSurvivesShellExit() {
   }
 }
 
-async function assertLauncherReplacesStaleRuntime() {
+async function assertLauncherReplacesStaleRuntime(sessionRoot, dbPath) {
   const stalePort = await getFreePort();
   const staleProcess = childProcess.spawn(
     process.execPath,
@@ -157,7 +241,9 @@ async function assertLauncherReplacesStaleRuntime() {
     env: {
       ...process.env,
       CODEX_TOKEN_DASHBOARD_PORT: String(stalePort),
-      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1"
+      CODEX_TOKEN_DASHBOARD_NO_OPEN: "1",
+      CODEX_SESSION_LOG_ROOT: sessionRoot,
+      CODEX_USAGE_DB_PATH: dbPath
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -172,7 +258,7 @@ async function assertLauncherReplacesStaleRuntime() {
 
     health = await waitForPostExitHealth(`http://127.0.0.1:${stalePort}`, launcherLogs);
     assertEqual(health.appId, APP_ID, "stale runtime launcher health appId");
-    assertEqual(health.featureVersion, "codex-token-dashboard-v2", "stale runtime launcher health featureVersion");
+    assertEqual(health.featureVersion, "codex-token-dashboard-v3", "stale runtime launcher health featureVersion");
     assertEqual(health.apiContractVersion, API_CONTRACT_VERSION, "stale runtime launcher health apiContractVersion");
     assertEqual(health.runtimeFingerprint, EXPECTED_RUNTIME_STATE.runtimeFingerprint, "stale runtime launcher health runtimeFingerprint");
     assertEqual(health.codexUsageDashboard, true, "stale runtime launcher health codexUsageDashboard");
@@ -202,24 +288,25 @@ async function assertStaticPage(baseUrl) {
 }
 
 async function assertUsageContract(baseUrl) {
-  const report = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-05-17`);
-  assertEqual(report.rowCount, 9, "usage rowCount");
+  const report = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-06-12`);
+  assertEqual(report.source, "session-ledger", "usage source");
+  assertEqual(report.rowCount, 3, "usage rowCount");
   if (!report.rows.some((row) => row.date > "2026-04-03")) {
     throw new Error(`Expected usage rows after 2026-04-03, got ${JSON.stringify(report.rows.map((row) => row.date))}`);
   }
-  assertEqual(report.totals.inputTokens, 7690, "usage inputTokens");
-  assertEqual(report.totals.cachedInputTokens, 1670, "usage cachedInputTokens");
-  assertEqual(report.totals.outputTokens, 3240, "usage outputTokens");
-  assertEqual(report.totals.totalTokens, 12600, "usage totalTokens");
-  assertEqual(report.availableModels.length, 4, "usage availableModels");
-  assertEqual(report.availableScopes.length, 2, "usage availableScopes");
-  assertEqual(report.rows[0].date, "2026-04-01", "usage first row date");
+  assertEqual(report.totals.inputTokens, 3060, "usage inputTokens");
+  assertEqual(report.totals.cachedInputTokens, 430, "usage cachedInputTokens");
+  assertEqual(report.totals.outputTokens, 530, "usage outputTokens");
+  assertEqual(report.totals.totalTokens, 4020, "usage totalTokens");
+  assertEqual(report.availableModels.length, 3, "usage availableModels");
+  assertEqual(report.availableOriginators.length, 2, "usage availableOriginators");
+  assertEqual(report.rows[0].date, "2026-04-08", "usage first row date");
 
-  const filtered = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-05-17&model=gpt-5.4%20medium`);
-  assertEqual(filtered.rowCount, 3, "filtered rowCount");
-  assertEqual(filtered.totals.totalTokens, 4350, "filtered totalTokens");
+  const filtered = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-06-12&model=gpt-5.4%20medium`);
+  assertEqual(filtered.rowCount, 1, "filtered rowCount");
+  assertEqual(filtered.totals.totalTokens, 1000, "filtered totalTokens");
 
-  const empty = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-05-17&model=does-not-exist`);
+  const empty = await requestJson(`${baseUrl}/api/codex/usage?startDate=2026-04-01&endDate=2026-06-12&model=does-not-exist`);
   assertEqual(empty.rowCount, 0, "empty filtered rowCount");
 }
 

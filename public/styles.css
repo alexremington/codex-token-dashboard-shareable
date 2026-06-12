@@ -219,7 +219,7 @@ a {
 
 .controls-card {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   padding: 18px 20px;
 }
@@ -322,6 +322,10 @@ a {
   gap: 10px;
 }
 
+.usage-chart-controls .section-meta {
+  text-align: right;
+}
+
 .segmented-control {
   display: inline-flex;
   padding: 4px;
@@ -399,6 +403,11 @@ a {
 .usage-model-list {
   display: grid;
   gap: 10px;
+}
+
+.usage-session-list {
+  display: grid;
+  gap: 12px;
 }
 
 .usage-area-chart {
@@ -586,6 +595,64 @@ a {
   overflow: hidden;
 }
 
+.usage-session-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(112, 132, 160, 0.16);
+}
+
+.usage-session-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.usage-session-heading strong {
+  display: block;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.usage-session-heading span {
+  display: block;
+  margin-top: 4px;
+  color: var(--usage-muted);
+  font-size: 12px;
+}
+
+.usage-session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--usage-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.usage-session-meta span {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.usage-session-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(112, 132, 160, 0.12);
+  overflow: hidden;
+}
+
+.usage-session-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--usage-brand), var(--usage-output));
+}
+
 .usage-model-fill {
   height: 100%;
   border-radius: inherit;
@@ -641,6 +708,10 @@ a {
   .usage-chart-controls {
     justify-items: start;
   }
+
+  .usage-chart-controls .section-meta {
+    text-align: left;
+  }
 }
 
 @media (max-width: 760px) {
@@ -691,5 +762,9 @@ a {
 
   .usage-area-chart {
     min-height: 280px;
+  }
+
+  .usage-session-heading {
+    flex-direction: column;
   }
 }

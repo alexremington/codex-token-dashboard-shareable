@@ -23,10 +23,10 @@
       <main class="usage-shell">
         <section class="hero-card">
           <div>
-            <span class="eyebrow">Codex Analytics API</span>
+            <span class="eyebrow">Codex session ledger</span>
             <h2>Daily token usage starting April 1, 2026</h2>
             <p id="usageIntro">
-              Review daily input, cached input, and output usage with a model breakdown and a filterable timeline.
+              Review daily input, cached input, and output usage with a model breakdown, session history, and a filterable timeline.
             </p>
           </div>
           <div class="hero-meta">
@@ -48,9 +48,13 @@
             <span>Model</span>
             <select id="usageModelSelect"></select>
           </label>
-          <label class="control" id="usageScopeControl" hidden>
-            <span>Scope</span>
-            <select id="usageScopeSelect"></select>
+          <label class="control">
+            <span>Originator</span>
+            <select id="usageOriginatorSelect"></select>
+          </label>
+          <label class="control">
+            <span>Session path</span>
+            <input id="usageSourcePath" type="search" placeholder="Filter by source path" />
           </label>
         </section>
 
@@ -67,6 +71,7 @@
             </div>
             <div class="usage-chart-controls">
               <span class="section-meta" id="usageRowCount">0 buckets</span>
+              <span class="section-meta" id="usageSessionCount">0 sessions</span>
               <div class="segmented-control" id="usageGranularityControl" role="group" aria-label="Chart granularity">
                 <button class="segmented-button" type="button" data-granularity="day" aria-pressed="true">Day</button>
                 <button class="segmented-button" type="button" data-granularity="week" aria-pressed="false">Week</button>
@@ -93,8 +98,19 @@
           </div>
           <div class="state state-loading" id="usageLoadingState" hidden>
             <strong>Loading usage</strong>
-            <span>Fetching the normalized analytics view.</span>
+            <span>Refreshing the session ledger and rebuilt timeline.</span>
           </div>
+        </section>
+
+        <section class="panel" aria-label="Session history">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">Session ledger</span>
+              <h3>Completed Codex sessions</h3>
+            </div>
+            <span class="section-meta" id="usageSourceCount">0 origins</span>
+          </div>
+          <div id="usageSessionRows" class="usage-session-list"></div>
         </section>
 
         <section class="panel" aria-label="Model breakdown">

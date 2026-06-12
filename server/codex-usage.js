@@ -1,4 +1,7 @@
+const fsSync = require("node:fs");
 const fs = require("node:fs/promises");
+const path = require("node:path");
+const { createCodexSessionStore, DEFAULT_SESSION_ROOT } = require("./codex-session-ledger");
 const { codexUsageDashboardFixture } = require("./codex-usage-fixture");
 
 const DEFAULT_USAGE_START_DATE = "2026-04-01";
@@ -14,12 +17,15 @@ async function buildCodexUsageReport({
   apiKey = "",
   baseUrl = "https://api.chatgpt.com/v1/analytics/codex",
   fixturePath = "",
-  usageSource = DEFAULT_USAGE_SOURCE
+  usageSource = DEFAULT_USAGE_SOURCE,
+  sessionRoot = process.env.CODEX_SESSION_LOG_ROOT || DEFAULT_SESSION_ROOT,
+  dbPath = process.env.CODEX_USAGE_DB_PATH || ""
 }) {
   const normalizedStartDate = normalizeDateString(startDate, DEFAULT_USAGE_START_DATE);
   const normalizedEndDate = normalizeDateString(endDate, isoToday());
   const normalizedModel = String(model || "").trim();
   const normalizedWorkspaceId = String(workspaceId || "").trim();
+  const normalizedSessionRoot = resolveSessionRoot({ fixturePath, sessionRoot });
 
   let payload;
   let source = "fixture";
@@ -40,8 +46,28 @@ async function buildCodexUsageReport({
       apiKey,
       baseUrl
     });
-  } else {
+  } else if (looksLikeLegacyJsonFixture(fixturePath)) {
     payload = await readUsageFixture(fixturePath);
+  } else {
+    const store = createCodexSessionStore({
+      dbPath: dbPath || undefined,
+      sessionRoot: normalizedSessionRoot
+    });
+    try {
+      await store.refresh({ force: true });
+      const report = store.readReport({
+        startDate: normalizedStartDate,
+        endDate: normalizedEndDate,
+        model: normalizedModel,
+        bucketWidth
+      });
+      return {
+        ...report,
+        source: "session-ledger"
+      };
+    } finally {
+      store.close();
+    }
   }
 
   const normalized = normalizeCodexUsagePayload(payload, {
@@ -54,6 +80,33 @@ async function buildCodexUsageReport({
   });
 
   return normalized;
+}
+
+function resolveSessionRoot({ fixturePath, sessionRoot }) {
+  const explicitRoot = String(sessionRoot || "").trim();
+  if (explicitRoot) return explicitRoot;
+
+  const fixture = String(fixturePath || "").trim();
+  if (!fixture) return DEFAULT_SESSION_ROOT;
+
+  const resolvedFixture = path.resolve(fixture);
+  if (fsSync.existsSync(resolvedFixture)) {
+    const stat = fsSync.statSync(resolvedFixture);
+    if (stat.isDirectory()) return resolvedFixture;
+    if (stat.isFile() && looksLikeJsonlPath(resolvedFixture)) {
+      return path.dirname(resolvedFixture);
+    }
+  }
+
+  return DEFAULT_SESSION_ROOT;
+}
+
+function looksLikeJsonlPath(filePath) {
+  return String(filePath || "").trim().toLowerCase().endsWith(".jsonl");
+}
+
+function looksLikeLegacyJsonFixture(filePath) {
+  return String(filePath || "").trim().toLowerCase().endsWith(".json") && !looksLikeJsonlPath(filePath);
 }
 
 async function readUsageFixture(fixturePath) {

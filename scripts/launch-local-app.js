@@ -12,7 +12,7 @@ const APP_ID = "codex-token-dashboard";
 const APP_NAME = "Codex Token Dashboard";
 const SERVER_SCRIPT = path.join("server", "server.js");
 const PORT_CANDIDATES = [5195, 5196, 5197, 5198, 5199, 5200];
-const EXPECTED_FEATURE_VERSION = "codex-token-dashboard-v2";
+const EXPECTED_FEATURE_VERSION = "codex-token-dashboard-v3";
 const CHECKOUT_IDENTITY = getCheckoutIdentity(PROJECT_DIR);
 const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
   featureVersion: EXPECTED_FEATURE_VERSION,
@@ -21,7 +21,7 @@ const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
 const REQUIRED_HEALTH = {
   appId: APP_ID,
   featureVersion: EXPECTED_FEATURE_VERSION,
-  apiContractVersion: "codex-token-dashboard-usage-contract-v1",
+  apiContractVersion: "codex-token-dashboard-usage-contract-v2",
   runtimeFingerprint: EXPECTED_RUNTIME_STATE.runtimeFingerprint,
   codexUsageDashboard: true,
   codexUsageProxy: true

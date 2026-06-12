@@ -6,7 +6,10 @@ const http = require("node:http");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
-const { codexUsageDashboardSmokeFixture } = require("../tests/fixtures/codex-usage-dashboard");
+const {
+  codexUsageDashboardSmokeFixture,
+  createCompletedCodexSessionFixture
+} = require("../tests/fixtures/codex-usage-dashboard");
 const { buildRuntimeFingerprint, getCheckoutIdentity } = require("./runtime-fingerprint");
 
 const PROJECT_DIR = path.resolve(__dirname, "..");
@@ -18,7 +21,7 @@ const READY_PATH = "/api/health";
 const READY_ATTEMPTS = 80;
 const READY_DELAY_MS = 250;
 const EXPECTED_RUNTIME_STATE = buildRuntimeFingerprint({
-  featureVersion: "codex-token-dashboard-v2",
+  featureVersion: "codex-token-dashboard-v3",
   checkoutIdentity: getCheckoutIdentity(PROJECT_DIR)
 });
 
@@ -34,16 +37,17 @@ async function main() {
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   smokeStagingDir = await fs.mkdtemp(path.join(os.tmpdir(), "codex-token-dashboard-staging-"));
-  const fixturePath = path.join(smokeStagingDir, "codex-usage-dashboard.json");
-  await fs.writeFile(fixturePath, JSON.stringify(codexUsageDashboardSmokeFixture(), null, 2));
+  const sessionRoot = path.join(smokeStagingDir, "sessions");
+  const dbPath = path.join(smokeStagingDir, "codex-usage-ledger.sqlite");
+  await writeSmokeSessionFixtures(sessionRoot);
 
   const serverEnv = {
     ...process.env,
     HOST: "127.0.0.1",
     PORT: String(port),
     CODEX_TOKEN_DASHBOARD_STATIC_DIR: PUBLIC_DIR,
-    CODEX_USAGE_SOURCE: "fixture",
-    CODEX_USAGE_FIXTURE_PATH: fixturePath
+    CODEX_SESSION_LOG_ROOT: sessionRoot,
+    CODEX_USAGE_DB_PATH: dbPath
   };
 
   serverProcess = childProcess.spawn(process.execPath, [SERVER_SCRIPT], {
@@ -62,7 +66,9 @@ async function main() {
     }
     const smokeExitCode = await runCommand(process.execPath, ["tests/playwright-smoke.js"], {
       ...process.env,
-      [URL_ENV]: baseUrl
+      [URL_ENV]: baseUrl,
+      CODEX_SESSION_LOG_ROOT: sessionRoot,
+      CODEX_USAGE_DB_PATH: dbPath
     });
     process.exitCode = smokeExitCode;
   } finally {
@@ -71,6 +77,57 @@ async function main() {
       await fs.rm(smokeStagingDir, { recursive: true, force: true }).catch(() => {});
     }
   }
+}
+
+async function writeSmokeSessionFixtures(sessionRoot) {
+  await fs.mkdir(path.join(sessionRoot, "nested"), { recursive: true });
+  await fs.writeFile(path.join(sessionRoot, "session-a.jsonl"), codexUsageDashboardSmokeFixture(), "utf8");
+  await fs.writeFile(path.join(sessionRoot, "nested", "session-b.jsonl"), createCompletedCodexSessionFixture({
+    sessionId: "019ebc36-3560-77f2-82d0-4692b1fea014",
+    parentThreadId: "019ebc2d-2f07-77c3-a745-32901f2e040d",
+    timestamp: "2026-04-08T14:35:45.000Z",
+    originator: "codex-cli",
+    cliVersion: "0.139.0",
+    model: "gpt-5.4 medium",
+    firstTokens: {
+      input_tokens: 620,
+      cached_input_tokens: 80,
+      output_tokens: 100,
+      total_tokens: 800
+    },
+    finalTokens: {
+      input_tokens: 740,
+      cached_input_tokens: 120,
+      output_tokens: 140,
+      total_tokens: 1000
+    },
+    durationMs: 980,
+    timeToFirstTokenMs: 240,
+    lastMessage: "Completed the session tracker implementation."
+  }), "utf8");
+  await fs.writeFile(path.join(sessionRoot, "session-c.jsonl"), createCompletedCodexSessionFixture({
+    sessionId: "019ebc37-3560-77f2-82d0-4692b1fea015",
+    parentThreadId: "019ebc2d-2f07-77c3-a745-32901f2e040d",
+    timestamp: "2026-05-02T14:35:45.000Z",
+    originator: "codex-tui",
+    cliVersion: "0.139.0",
+    model: "gpt-5.4 mini low",
+    firstTokens: {
+      input_tokens: 430,
+      cached_input_tokens: 70,
+      output_tokens: 90,
+      total_tokens: 590
+    },
+    finalTokens: {
+      input_tokens: 520,
+      cached_input_tokens: 110,
+      output_tokens: 170,
+      total_tokens: 800
+    },
+    durationMs: 860,
+    timeToFirstTokenMs: 210,
+    lastMessage: "Verified the historical usage ledger."
+  }), "utf8");
 }
 
 function getFreePort() {

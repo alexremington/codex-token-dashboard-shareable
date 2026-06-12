@@ -1,4 +1,9 @@
+const fs = require("node:fs/promises");
+const path = require("node:path");
 const { loadChromium, visibleInteractiveReachability } = require("../vendor/managed-app/scripts/smoke-test-harness");
+const {
+  createCompletedCodexSessionFixture
+} = require("./fixtures/codex-usage-dashboard");
 
 let chromium;
 try {
@@ -9,9 +14,13 @@ try {
 }
 
 const baseUrl = process.env.CODEX_TOKEN_DASHBOARD_URL || "http://127.0.0.1:5195";
-const EXPECTED_TOTAL = 12600;
-const EXPECTED_WORKSPACE_TOTAL = 6150;
-const EXPECTED_MODEL_TOTAL = 4350;
+const sessionRoot = process.env.CODEX_SESSION_LOG_ROOT || "";
+const EXPECTED_INITIAL_TOTAL = 4020;
+const EXPECTED_INITIAL_BUCKETS = 42;
+const EXPECTED_INITIAL_ZERO_BUCKETS = 39;
+const EXPECTED_REFRESH_TOTAL = 5520;
+const EXPECTED_REFRESH_BUCKETS = 50;
+const EXPECTED_REFRESH_ZERO_BUCKETS = 46;
 
 main().catch((error) => {
   console.error(error);
@@ -26,7 +35,7 @@ async function main() {
     await page.locator("#usageStartDate").waitFor({ state: "visible", timeout: 10000 });
     await assertDashboardLoaded(page);
     await assertGranularityModes(page);
-    await assertFiltersWork(page);
+    await assertRefreshAddsNewSession(page);
     const reachability = await visibleInteractiveReachability(page);
     if (reachability.broken.length) {
       throw new Error(`Visible interactive reachability regression: ${JSON.stringify(reachability.broken, null, 2)}`);
@@ -42,6 +51,12 @@ async function assertDashboardLoaded(page) {
     throw new Error(`Unexpected dashboard title: ${title}`);
   }
 
+  await page.waitForFunction(() => {
+    const loading = document.querySelector("#usageLoadingState");
+    const error = document.querySelector("#usageErrorState");
+    return Boolean(loading && error && loading.hidden && error.hidden);
+  }, null, { timeout: 10000 });
+
   const loadingStateVisible = await page.locator("#usageLoadingState").isVisible();
   const errorStateVisible = await page.locator("#usageErrorState").isVisible();
   if (loadingStateVisible || errorStateVisible) {
@@ -52,19 +67,26 @@ async function assertDashboardLoaded(page) {
   if (startDate !== "2026-04-01") {
     throw new Error(`Expected the dashboard to start at 2026-04-01, got ${startDate}`);
   }
-  const scopeValue = await page.locator("#usageScopeSelect").inputValue();
-  if (scopeValue !== "all") {
-    throw new Error(`Expected the dashboard to default to all scopes, got ${scopeValue}`);
-  }
+
+  await setDateInput(page, "#usageEndDate", "2026-05-12");
+  await waitForChartState(page, {
+    bucketCount: String(EXPECTED_INITIAL_BUCKETS),
+    totalTokens: String(EXPECTED_INITIAL_TOTAL),
+    zeroBucketCount: String(EXPECTED_INITIAL_ZERO_BUCKETS)
+  });
 
   await assertSelectOptions(page, "#usageModelSelect", [
     "All models",
     "gpt-5.4 medium",
     "gpt-5.4 mini low",
-    "gpt-5.4 mini medium",
-    "gpt-5.5 xfast"
+    "gpt-5.4 mini medium"
   ]);
-  await assertSelectOptions(page, "#usageScopeSelect", ["All scopes", "Users", "Workspace"]);
+  await assertSelectOptions(page, "#usageOriginatorSelect", ["All origins", "codex-cli", "codex-tui"]);
+
+  const sessionCount = await page.locator("#usageSessionCount").textContent();
+  if (!String(sessionCount || "").includes("3 sessions")) {
+    throw new Error(`Expected the dashboard to show 3 sessions, got ${sessionCount}`);
+  }
 
   const granularityButtons = page.locator("#usageGranularityControl .segmented-button");
   if (await granularityButtons.count() !== 3) {
@@ -79,9 +101,6 @@ async function assertDashboardLoaded(page) {
     throw new Error(`Expected the default chart granularity to be Day, got ${JSON.stringify(activeGranularity)}`);
   }
 
-  await page.getByLabel("End date").fill("2026-05-17");
-  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_TOTAL), zeroBucketCount: "40" });
-
   const svgClass = await page.locator("#usageDailyTimeline").getAttribute("class");
   if (!String(svgClass || "").includes("usage-area-chart")) {
     throw new Error(`Expected the chart to render as an SVG area chart, got class ${svgClass}`);
@@ -89,9 +108,8 @@ async function assertDashboardLoaded(page) {
 
   const areaPaths = await page.locator("#usageDailyTimeline path.usage-area").count();
   const totalLinePaths = await page.locator("#usageDailyTimeline path.usage-total-line").count();
-  const barBuckets = await page.locator(".usage-day-bucket").count();
-  if (areaPaths !== 3 || totalLinePaths !== 1 || barBuckets !== 0) {
-    throw new Error(`Expected a stacked area chart with no bar buckets, got areaPaths=${areaPaths}, totalLinePaths=${totalLinePaths}, barBuckets=${barBuckets}`);
+  if (areaPaths !== 3 || totalLinePaths !== 1) {
+    throw new Error(`Expected a stacked area chart, got areaPaths=${areaPaths}, totalLinePaths=${totalLinePaths}`);
   }
 
   const firstLabel = await page.locator("#usageDailyTimeline text.usage-chart-x-label").first().textContent();
@@ -101,28 +119,25 @@ async function assertDashboardLoaded(page) {
 }
 
 async function assertGranularityModes(page) {
-  await clickGranularity(page, "Week", { bucketCount: "7", zeroBucketCount: "1", totalTokens: String(EXPECTED_TOTAL) });
-  await clickGranularity(page, "Month", { bucketCount: "2", zeroBucketCount: "0", totalTokens: String(EXPECTED_TOTAL) });
-  await clickGranularity(page, "Day", { bucketCount: "47", zeroBucketCount: "40", totalTokens: String(EXPECTED_TOTAL) });
+  await clickGranularity(page, "Week", { bucketCount: "7", zeroBucketCount: "4", totalTokens: String(EXPECTED_INITIAL_TOTAL) });
+  await clickGranularity(page, "Month", { bucketCount: "2", zeroBucketCount: "0", totalTokens: String(EXPECTED_INITIAL_TOTAL) });
+  await clickGranularity(page, "Day", { bucketCount: String(EXPECTED_INITIAL_BUCKETS), zeroBucketCount: String(EXPECTED_INITIAL_ZERO_BUCKETS), totalTokens: String(EXPECTED_INITIAL_TOTAL) });
 }
 
-async function assertFiltersWork(page) {
-  await page.locator("#usageScopeSelect").selectOption("workspace");
-  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_WORKSPACE_TOTAL), zeroBucketCount: "44" });
-  await assertSummaryValue(page, "total", EXPECTED_WORKSPACE_TOTAL);
+async function assertRefreshAddsNewSession(page) {
+  await appendNewSessionFixture();
+  await setDateInput(page, "#usageEndDate", "2026-05-20", false);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
 
-  await page.locator("#usageScopeSelect").selectOption("all");
-  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_TOTAL), zeroBucketCount: "40" });
+  await waitForChartState(page, {
+    bucketCount: String(EXPECTED_REFRESH_BUCKETS),
+    totalTokens: String(EXPECTED_REFRESH_TOTAL),
+    zeroBucketCount: String(EXPECTED_REFRESH_ZERO_BUCKETS)
+  });
 
-  await page.locator("#usageModelSelect").selectOption("gpt-5.4 medium");
-  await waitForChartState(page, { bucketCount: "47", totalTokens: String(EXPECTED_MODEL_TOTAL), zeroBucketCount: "44" });
-  await assertSummaryValue(page, "total", EXPECTED_MODEL_TOTAL);
-
-  await page.getByLabel("End date").fill("2026-04-24");
-  await waitForChartState(page, { bucketCount: "24", totalTokens: String(2750), zeroBucketCount: "22" });
-  const modelSelected = await page.locator("#usageModelSelect").inputValue();
-  if (modelSelected !== "gpt-5.4 medium") {
-    throw new Error(`Expected the model filter to remain selected, got ${modelSelected}`);
+  const sessionCount = await page.locator("#usageSessionCount").textContent();
+  if (!String(sessionCount || "").includes("4 sessions")) {
+    throw new Error(`Expected the refreshed dashboard to show 4 sessions, got ${sessionCount}`);
   }
 
   await assertSelectOptions(page, "#usageModelSelect", [
@@ -132,7 +147,58 @@ async function assertFiltersWork(page) {
     "gpt-5.4 mini medium",
     "gpt-5.5 xfast"
   ]);
-  await assertSelectOptions(page, "#usageScopeSelect", ["All scopes", "Users", "Workspace"]);
+  await assertSelectOptions(page, "#usageOriginatorSelect", ["All origins", "codex-auto-review", "codex-cli", "codex-tui"]);
+
+  await page.locator("#usageModelSelect").selectOption("gpt-5.5 xfast");
+  await waitForChartState(page, {
+    bucketCount: String(EXPECTED_REFRESH_BUCKETS),
+    totalTokens: "1500",
+    zeroBucketCount: "49"
+  });
+  await assertSummaryValue(page, "total", 1500);
+
+  const selectedModel = await page.locator("#usageModelSelect").inputValue();
+  if (selectedModel !== "gpt-5.5 xfast") {
+    throw new Error(`Expected the new model filter to remain selected, got ${selectedModel}`);
+  }
+
+  const modelCount = await page.locator("#usageModelCount").textContent();
+  if (!String(modelCount || "").includes("1 model")) {
+    throw new Error(`Expected the filtered dashboard to show 1 model, got ${modelCount}`);
+  }
+}
+
+async function appendNewSessionFixture() {
+  if (!sessionRoot) {
+    throw new Error("CODEX_SESSION_LOG_ROOT was not provided to the smoke test.");
+  }
+
+  const newSession = createCompletedCodexSessionFixture({
+    sessionId: "019ebc38-3560-77f2-82d0-4692b1fea016",
+    parentThreadId: "019ebc2d-2f07-77c3-a745-32901f2e040d",
+    timestamp: "2026-05-20T14:35:45.000Z",
+    originator: "codex-auto-review",
+    cliVersion: "0.139.0",
+    model: "gpt-5.5 xfast",
+    firstTokens: {
+      input_tokens: 800,
+      cached_input_tokens: 100,
+      output_tokens: 150,
+      total_tokens: 1050
+    },
+    finalTokens: {
+      input_tokens: 1120,
+      cached_input_tokens: 160,
+      output_tokens: 220,
+      total_tokens: 1500
+    },
+    durationMs: 1110,
+    timeToFirstTokenMs: 260,
+    lastMessage: "Recorded the newly ingested session."
+  });
+
+  await fs.mkdir(path.join(sessionRoot, "nested"), { recursive: true });
+  await fs.writeFile(path.join(sessionRoot, "nested", "session-d.jsonl"), newSession, "utf8");
 }
 
 async function clickGranularity(page, label, expected) {
@@ -166,5 +232,16 @@ async function assertSelectOptions(page, selector, expectedTexts) {
   const actualSet = [...actualTexts].sort();
   if (expectedSet.length !== actualSet.length || expectedSet.some((value, index) => value !== actualSet[index])) {
     throw new Error(`Unexpected select options for ${selector}: ${JSON.stringify(actualTexts)}`);
+  }
+}
+
+async function setDateInput(page, selector, value, dispatchChange = true) {
+  await page.locator(selector).evaluate((element, nextValue) => {
+    element.value = nextValue;
+  }, value);
+  if (dispatchChange) {
+    await page.locator(selector).evaluate((element) => {
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    });
   }
 }

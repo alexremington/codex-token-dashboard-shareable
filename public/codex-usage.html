@@ -2,103 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="refresh" content="0; url=/" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Codex Token Dashboard</title>
-    <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div class="app usage-app">
-      <header class="topbar usage-topbar">
-        <div class="brand usage-brand">
-          <div class="brand-copy">
-            <h1>Codex Token Dashboard</h1>
-            <p>Daily token analytics from the workspace usage endpoint</p>
-          </div>
-        </div>
-        <div class="topbar-actions usage-actions">
-          <button class="button button-primary" type="button" id="refreshButton">Refresh</button>
-        </div>
-      </header>
-
-      <main class="usage-shell">
-        <section class="hero-card">
-          <div>
-            <span class="eyebrow">Codex Analytics API</span>
-            <h2>Daily token usage starting April 1, 2026</h2>
-            <p id="usageIntro">
-              Review daily input, cached input, and output usage with a model breakdown and a filterable timeline.
-            </p>
-          </div>
-          <div class="hero-meta">
-            <span class="pill" id="usageSourcePill">Source: pending</span>
-            <span class="pill" id="usageRangePill">Range: pending</span>
-          </div>
-        </section>
-
-        <section class="controls-card" aria-label="Usage controls">
-          <label class="control">
-            <span>Start date</span>
-            <input id="usageStartDate" type="date" min="2026-04-01" />
-          </label>
-          <label class="control">
-            <span>End date</span>
-            <input id="usageEndDate" type="date" />
-          </label>
-          <label class="control">
-            <span>Model</span>
-            <select id="usageModelSelect"></select>
-          </label>
-          <label class="control" id="usageScopeControl" hidden>
-            <span>Scope</span>
-            <select id="usageScopeSelect"></select>
-          </label>
-        </section>
-
-        <section class="summary-grid" id="usageSummaryCards" aria-label="Usage totals"></section>
-
-        <section class="panel" aria-label="Daily usage">
-          <div class="section-header">
-            <div>
-              <span class="section-kicker">Daily chart</span>
-              <h3>Stacked token usage by UTC day</h3>
-            </div>
-            <span class="section-meta" id="usageRowCount">0 day buckets</span>
-          </div>
-          <div class="legend" aria-label="Token categories">
-            <span><i class="swatch swatch-input" aria-hidden="true"></i> Input</span>
-            <span><i class="swatch swatch-cached" aria-hidden="true"></i> Cached input</span>
-            <span><i class="swatch swatch-output" aria-hidden="true"></i> Output</span>
-          </div>
-          <div class="usage-chart-scroll" id="usageDailyScroll" aria-label="Daily usage timeline">
-            <div id="usageDailyTimeline" class="usage-daily-timeline"></div>
-          </div>
-          <div class="state state-empty" id="usageEmptyState" hidden>
-            <strong>No usage data for this filter</strong>
-            <span>Try a wider date range or clear the model filter.</span>
-          </div>
-          <div class="state state-error" id="usageErrorState" hidden>
-            <strong>Usage could not be loaded</strong>
-            <span id="usageErrorMessage">Unknown error.</span>
-            <button class="button button-secondary" type="button" id="usageRetryButton">Retry</button>
-          </div>
-          <div class="state state-loading" id="usageLoadingState" hidden>
-            <strong>Loading usage</strong>
-            <span>Fetching the normalized analytics view.</span>
-          </div>
-        </section>
-
-        <section class="panel" aria-label="Model breakdown">
-          <div class="section-header">
-            <div>
-              <span class="section-kicker">Model drilldown</span>
-              <h3>Model totals across the selected range</h3>
-            </div>
-            <span class="section-meta" id="usageModelCount">0 models</span>
-          </div>
-          <div id="usageModelRows" class="usage-model-list"></div>
-        </section>
-      </main>
-    </div>
-    <script src="app.js"></script>
+    <p>Redirecting to the Codex Token Dashboard.</p>
+    <p><a href="/">Open the dashboard</a></p>
   </body>
 </html>

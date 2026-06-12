@@ -32,10 +32,11 @@ const els = {
   usageStartDate: document.getElementById("usageStartDate"),
   usageEndDate: document.getElementById("usageEndDate"),
   usageModelSelect: document.getElementById("usageModelSelect"),
-  usageScopeControl: document.getElementById("usageScopeControl"),
-  usageScopeSelect: document.getElementById("usageScopeSelect"),
+  usageOriginatorSelect: document.getElementById("usageOriginatorSelect"),
+  usageSourcePath: document.getElementById("usageSourcePath"),
   usageSummaryCards: document.getElementById("usageSummaryCards"),
   usageRowCount: document.getElementById("usageRowCount"),
+  usageSessionCount: document.getElementById("usageSessionCount"),
   usageChartSummary: document.getElementById("usageChartSummary"),
   usageDailyScroll: document.getElementById("usageDailyScroll"),
   usageDailyTimeline: document.getElementById("usageDailyTimeline"),
@@ -46,17 +47,22 @@ const els = {
   usageRetryButton: document.getElementById("usageRetryButton"),
   usageModelRows: document.getElementById("usageModelRows"),
   usageModelCount: document.getElementById("usageModelCount"),
+  usageSessionRows: document.getElementById("usageSessionRows"),
+  usageSourceCount: document.getElementById("usageSourceCount"),
   usageGranularityControl: document.getElementById("usageGranularityControl")
 };
 
 const granularityButtons = [...document.querySelectorAll("[data-granularity]")];
+let pendingLoad = 0;
+let activeRequestId = 0;
 
 const state = {
   report: null,
   loading: false,
   error: "",
   modelFilter: "",
-  scopeFilter: "all",
+  originatorFilter: "",
+  sourcePathFilter: "",
   granularity: DEFAULT_GRANULARITY
 };
 
@@ -68,8 +74,12 @@ els.usageModelSelect.addEventListener("change", () => {
   state.modelFilter = els.usageModelSelect.value;
   renderReport();
 });
-els.usageScopeSelect.addEventListener("change", () => {
-  state.scopeFilter = els.usageScopeSelect.value;
+els.usageOriginatorSelect.addEventListener("change", () => {
+  state.originatorFilter = els.usageOriginatorSelect.value;
+  renderReport();
+});
+els.usageSourcePath.addEventListener("input", () => {
+  state.sourcePathFilter = els.usageSourcePath.value;
   renderReport();
 });
 for (const button of granularityButtons) {
@@ -81,14 +91,16 @@ for (const button of granularityButtons) {
     renderReport();
   });
 }
-els.refreshButton.addEventListener("click", loadReport);
-els.usageRetryButton.addEventListener("click", loadReport);
+els.refreshButton.addEventListener("click", () => loadReport({ refreshSource: true }));
+els.usageRetryButton.addEventListener("click", () => loadReport({ refreshSource: true }));
 updateGranularityControl();
-loadReport().catch((error) => {
-  showError(error);
-});
+loadReport().catch((error) => showError(error));
 
-let pendingLoad = 0;
+const autoRefreshTimer = setInterval(() => {
+  if (document.hidden) return;
+  loadReport().catch(() => {});
+}, 60000);
+autoRefreshTimer.unref?.();
 
 function queueLoad() {
   clearTimeout(pendingLoad);
@@ -97,7 +109,8 @@ function queueLoad() {
   }, 150);
 }
 
-async function loadReport() {
+async function loadReport({ refreshSource = false } = {}) {
+  const requestId = ++activeRequestId;
   const startDate = normalizeDateInput(els.usageStartDate.value, DEFAULT_START_DATE);
   const endDate = normalizeDateInput(els.usageEndDate.value, todayDateString());
 
@@ -106,27 +119,47 @@ async function loadReport() {
   updateLoadingState();
 
   try {
-    const url = new URL("/api/codex/usage", window.location.origin);
-    url.searchParams.set("startDate", startDate);
-    url.searchParams.set("endDate", endDate);
-
-    const response = await fetch(url, { cache: "no-store" });
+    const { url, init } = buildUsageRequest({
+      startDate,
+      endDate,
+      refreshSource
+    });
+    const response = await fetch(url, init);
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(payload?.error?.message || payload?.message || `HTTP ${response.status}`);
     }
 
+    if (requestId !== activeRequestId) return;
     state.report = normalizeReport(payload, { startDate, endDate });
     state.loading = false;
     state.error = "";
     populateControls(state.report);
     renderReport();
   } catch (error) {
+    if (requestId !== activeRequestId) return;
     showError(error);
   } finally {
-    state.loading = false;
-    updateLoadingState();
+    if (requestId === activeRequestId) {
+      state.loading = false;
+      updateLoadingState();
+    }
   }
+}
+
+function buildUsageRequest({ startDate, endDate, refreshSource }) {
+  const url = new URL(refreshSource ? "/api/codex/usage/refresh" : "/api/codex/usage", window.location.origin);
+  url.searchParams.set("startDate", startDate);
+  url.searchParams.set("endDate", endDate);
+  if (state.modelFilter) url.searchParams.set("model", state.modelFilter);
+  if (state.originatorFilter) url.searchParams.set("originator", state.originatorFilter);
+  if (state.sourcePathFilter) url.searchParams.set("sourcePath", state.sourcePathFilter);
+  return {
+    url,
+    init: refreshSource
+      ? { method: "POST", cache: "no-store" }
+      : { cache: "no-store" }
+  };
 }
 
 function populateControls(report) {
@@ -143,23 +176,21 @@ function populateControls(report) {
   els.usageModelSelect.value = selectedModel && modelOptions.includes(selectedModel) ? selectedModel : "";
   state.modelFilter = els.usageModelSelect.value;
 
-  const availableScopes = [...new Set(report.availableScopes.filter(Boolean))];
-  const scopeOptions = ["all", "workspace", ...availableScopes.filter((scope) => scope !== "workspace")];
-  if (availableScopes.length > 1) {
-    els.usageScopeControl.hidden = false;
-    els.usageScopeSelect.replaceChildren(
-      ...scopeOptions.map((value) => {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = scopeLabel(value);
-        return option;
-      })
-    );
-    if (!scopeOptions.includes(state.scopeFilter)) state.scopeFilter = "all";
-    els.usageScopeSelect.value = state.scopeFilter;
-  } else {
-    els.usageScopeControl.hidden = true;
-    state.scopeFilter = "all";
+  const selectedOriginator = state.originatorFilter;
+  const originatorOptions = ["", ...report.availableOriginators];
+  els.usageOriginatorSelect.replaceChildren(
+    ...originatorOptions.map((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value ? value : "All origins";
+      return option;
+    })
+  );
+  els.usageOriginatorSelect.value = selectedOriginator && originatorOptions.includes(selectedOriginator) ? selectedOriginator : "";
+  state.originatorFilter = els.usageOriginatorSelect.value;
+
+  if (els.usageSourcePath) {
+    els.usageSourcePath.value = state.sourcePathFilter;
   }
 }
 
@@ -167,28 +198,36 @@ function renderReport() {
   const report = state.report;
   if (!report) return;
 
-  const visibleRows = filterRows(report.rows, state.modelFilter, state.scopeFilter);
+  const visibleRows = filterRows(report.rows, state.modelFilter, state.originatorFilter, state.sourcePathFilter);
   const dailyRows = buildDailyTimeline(visibleRows, report.startDate, report.endDate);
   const chartRows = buildGranularityTimeline(dailyRows, state.granularity);
   const modelRows = groupModelRows(visibleRows);
   const totals = sumRows(visibleRows);
+  const sessions = sortSessions(visibleRows);
   const bucketLabel = bucketLabelFor(state.granularity);
 
-  els.usageSourcePill.textContent = `Source: ${report.source === "api" ? "live API" : "fixture"}`;
-  els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate}${state.scopeFilter === "all" ? " · All scopes" : ` · ${scopeLabel(state.scopeFilter)}`} · ${granularityLabel(state.granularity)}`;
+  els.usageSourcePill.textContent = `Source: ${report.source === "api" ? "live API" : "local session ledger"}`;
+  els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate} · ${granularityLabel(state.granularity)} · ${NUMBER_FORMATTER.format(sessions.length)} session${sessions.length === 1 ? "" : "s"}`;
   els.usageIntro.textContent = report.source === "api"
-    ? "Live analytics are normalized on the server so the browser only sees a compact usage model."
-    : "Fixture-backed analytics keep the dashboard deterministic for smoke coverage and local development.";
+    ? "Live analytics are still available, but the dashboard now defaults to the local session ledger."
+    : "Completed Codex session logs are ingested locally, deduplicated in SQLite, and rolled up in the browser.";
 
   els.usageRowCount.textContent = `${NUMBER_FORMATTER.format(chartRows.length)} ${bucketLabel}${chartRows.length === 1 ? "" : "s"}`;
+  if (els.usageSessionCount) {
+    els.usageSessionCount.textContent = `${NUMBER_FORMATTER.format(sessions.length)} session${sessions.length === 1 ? "" : "s"}`;
+  }
   els.usageModelCount.textContent = `${NUMBER_FORMATTER.format(modelRows.length)} model${modelRows.length === 1 ? "" : "s"}`;
-  els.usageChartSummary.textContent = buildChartSummary(chartRows, totals, state.granularity);
+  if (els.usageSourceCount) {
+    els.usageSourceCount.textContent = `${NUMBER_FORMATTER.format(report.availableOriginators?.length || 0)} originator${(report.availableOriginators?.length || 0) === 1 ? "" : "s"}`;
+  }
+  els.usageChartSummary.textContent = buildChartSummary(chartRows, totals, state.granularity, sessions.length);
 
   renderSummaryCards(totals, chartRows.length, modelRows.length, report);
   renderUsageChart(chartRows, totals, state.granularity);
   renderModelRows(modelRows);
+  renderSessionRows(sessions);
   updateEmptyState(visibleRows.length === 0);
-  updateRangeMetadata(report, visibleRows.length, modelRows.length, chartRows.length);
+  updateRangeMetadata(report, visibleRows.length, modelRows.length, chartRows.length, sessions.length);
 }
 
 function renderSummaryCards(totals, bucketCount, modelCount, report) {
@@ -196,7 +235,7 @@ function renderSummaryCards(totals, bucketCount, modelCount, report) {
     { key: "input", label: "Input", value: formatTokens(totals.inputTokens), note: `${bucketCount} ${bucketLabelFor(state.granularity)}${bucketCount === 1 ? "" : "s"} in range` },
     { key: "cached-input", label: "Cached input", value: formatTokens(totals.cachedInputTokens), note: "Prompt caching contribution" },
     { key: "output", label: "Output", value: formatTokens(totals.outputTokens), note: `${modelCount} model${modelCount === 1 ? "" : "s"} represented` },
-    { key: "total", label: "Total", value: formatTokens(totals.totalTokens), note: `${report.availableScopes.length ? report.availableScopes.length : 1} scope${report.availableScopes.length === 1 ? "" : "s"} available` }
+    { key: "total", label: "Total", value: formatTokens(totals.totalTokens), note: `${report.availableOriginators?.length || 0} originator${(report.availableOriginators?.length || 0) === 1 ? "" : "s"} available` }
   ];
 
   els.usageSummaryCards.replaceChildren(
@@ -208,6 +247,44 @@ function renderSummaryCards(totals, bucketCount, modelCount, report) {
         <span class="summary-label">${escapeHtml(card.label)}</span>
         <span class="summary-value">${escapeHtml(card.value)}</span>
         <span class="summary-note">${escapeHtml(card.note)}</span>
+      `;
+      return article;
+    })
+  );
+}
+
+function renderSessionRows(rows) {
+  if (!els.usageSessionRows) return;
+  const totalAcrossSessions = rows.reduce((sum, item) => sum + item.totalTokens, 0) || 1;
+  els.usageSessionRows.replaceChildren(
+    ...rows.map((row) => {
+      const article = document.createElement("article");
+      article.className = "usage-session-card";
+      article.dataset.sessionId = row.sessionId;
+      article.innerHTML = `
+        <div class="usage-session-heading">
+          <div>
+            <strong>${escapeHtml(row.model)}</strong>
+            <span>${escapeHtml(formatDateTimeRow(row))}</span>
+          </div>
+          <span class="usage-metric">${formatTokens(row.totalTokens)} total</span>
+        </div>
+        <div class="usage-session-meta">
+          <span><strong>Origin:</strong> ${escapeHtml(row.originator || "unknown")}</span>
+          <span><strong>Source:</strong> ${escapeHtml(row.sourcePath || row.sessionId)}</span>
+        </div>
+        <div class="usage-session-meta">
+          <span><strong>CWD:</strong> ${escapeHtml(truncateMiddle(row.cwd || "", 72))}</span>
+          <span><strong>Duration:</strong> ${escapeHtml(formatDuration(row.durationMs))}</span>
+        </div>
+        <div class="usage-session-bar" aria-hidden="true">
+          <div class="usage-session-fill" style="width: ${Math.max(8, Math.round((row.totalTokens / totalAcrossSessions) * 100))}%"></div>
+        </div>
+        <div class="usage-bar-meta">
+          <span class="usage-metric">Input ${formatTokens(row.inputTokens)}</span>
+          <span class="usage-metric">Cached ${formatTokens(row.cachedInputTokens)}</span>
+          <span class="usage-metric">Output ${formatTokens(row.outputTokens)}</span>
+        </div>
       `;
       return article;
     })
@@ -331,7 +408,7 @@ function renderModelRows(rows) {
       article.innerHTML = `
         <div class="usage-model-name">
           <strong>${escapeHtml(row.model)}</strong>
-          <span>${escapeHtml(row.rowCount)} daily row${row.rowCount === 1 ? "" : "s"}</span>
+          <span>${escapeHtml(row.rowCount)} session${row.rowCount === 1 ? "" : "s"}</span>
         </div>
         <div>
           <div class="usage-model-bar" aria-hidden="true">
@@ -356,17 +433,17 @@ function renderModelRows(rows) {
 function updateEmptyState(isEmpty) {
   els.usageDailyScroll.hidden = isEmpty;
   els.usageModelRows.hidden = isEmpty;
+  if (els.usageSessionRows) els.usageSessionRows.hidden = isEmpty;
   els.usageEmptyState.hidden = !isEmpty;
   els.usageErrorState.hidden = true;
 }
 
-function updateRangeMetadata(report, rowCount, modelCount, bucketCount) {
+function updateRangeMetadata(report, rowCount, modelCount, bucketCount, sessionCount) {
   els.usageIntro.dataset.rowCount = String(rowCount);
   els.usageIntro.dataset.modelCount = String(modelCount);
   els.usageChartSummary.dataset.bucketCount = String(bucketCount);
-  if (state.scopeFilter !== "all" && report.scopeTotals?.length) {
-    const selectedScope = report.scopeTotals.find((entry) => entry.scopeType === state.scopeFilter);
-    els.usageRangePill.textContent = `Range: ${report.startDate} to ${report.endDate} · ${selectedScope?.scopeLabel || scopeLabel(state.scopeFilter)} · ${granularityLabel(state.granularity)}`;
+  if (els.usageSessionCount) {
+    els.usageSessionCount.dataset.sessionCount = String(sessionCount);
   }
 }
 
@@ -388,6 +465,9 @@ function updateLoadingState() {
   if (state.loading) {
     els.usageErrorState.hidden = true;
     els.usageEmptyState.hidden = true;
+    els.usageDailyScroll.hidden = true;
+    els.usageModelRows.hidden = true;
+    if (els.usageSessionRows) els.usageSessionRows.hidden = true;
   }
 }
 
@@ -399,38 +479,51 @@ function showError(error) {
   els.usageEmptyState.hidden = true;
   els.usageDailyScroll.hidden = true;
   els.usageModelRows.hidden = true;
+  if (els.usageSessionRows) els.usageSessionRows.hidden = true;
   updateLoadingState();
 }
 
 function normalizeReport(payload, { startDate, endDate }) {
-  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const rows = Array.isArray(payload.rows) ? payload.rows : Array.isArray(payload.sessions) ? payload.sessions : [];
   const normalizedRows = rows.map((row) => ({
     date: String(row.date || "").slice(0, 10),
-    scopeType: String(row.scopeType || "workspace"),
-    scopeId: String(row.scopeId || ""),
-    scopeLabel: String(row.scopeLabel || "Workspace"),
+    sessionId: String(row.sessionId || row.turnId || row.date || ""),
+    sourcePath: String(row.sourcePath || ""),
+    cwd: String(row.cwd || ""),
+    originator: String(row.originator || row.commandType || "unknown"),
+    threadSource: String(row.threadSource || ""),
+    parentThreadId: String(row.parentThreadId || ""),
+    cliVersion: String(row.cliVersion || ""),
     model: String(row.model || "Unknown model"),
     inputTokens: Number(row.inputTokens || 0),
     cachedInputTokens: Number(row.cachedInputTokens || 0),
     outputTokens: Number(row.outputTokens || 0),
-    totalTokens: Number(row.totalTokens || 0)
+    totalTokens: Number(row.totalTokens || 0),
+    completedAt: Number(row.completedAt || 0),
+    durationMs: Number(row.durationMs || 0),
+    timeToFirstTokenMs: Number(row.timeToFirstTokenMs || 0),
+    lastMessage: String(row.lastMessage || "")
   }));
 
   return {
     ...payload,
     rows: normalizedRows,
     availableModels: Array.isArray(payload.availableModels) ? payload.availableModels : unique(normalizedRows.map((row) => row.model)),
-    availableScopes: Array.isArray(payload.availableScopes) ? payload.availableScopes : unique(normalizedRows.map((row) => row.scopeType)),
+    availableOriginators: Array.isArray(payload.availableOriginators) ? payload.availableOriginators : unique(normalizedRows.map((row) => row.originator)),
+    availableThreadSources: Array.isArray(payload.availableThreadSources) ? payload.availableThreadSources : unique(normalizedRows.map((row) => row.threadSource)),
     startDate: normalizeDateInput(payload.startDate || startDate, DEFAULT_START_DATE),
     endDate: normalizeDateInput(payload.endDate || endDate, todayDateString())
   };
 }
 
-function filterRows(rows, modelFilter, scopeFilter) {
+function filterRows(rows, modelFilter, originatorFilter, sourcePathFilter) {
   return rows.filter((row) => {
     if (modelFilter && row.model !== modelFilter) return false;
-    if (scopeFilter === "all") return true;
-    if (scopeFilter && row.scopeType !== scopeFilter) return false;
+    if (originatorFilter && row.originator !== originatorFilter) return false;
+    if (sourcePathFilter) {
+      const haystack = `${row.sourcePath || ""} ${row.cwd || ""} ${row.sessionId || ""}`.toLowerCase();
+      if (!haystack.includes(String(sourcePathFilter).toLowerCase())) return false;
+    }
     return true;
   });
 }
@@ -558,6 +651,14 @@ function groupModelRows(rows) {
   return [...modelMap.values()].sort((left, right) => right.totalTokens - left.totalTokens || left.model.localeCompare(right.model));
 }
 
+function sortSessions(rows) {
+  return [...rows].sort((left, right) => {
+    return Number(right.completedAt || 0) - Number(left.completedAt || 0) ||
+      right.date.localeCompare(left.date) ||
+      left.sessionId.localeCompare(right.sessionId);
+  });
+}
+
 function sumRows(rows) {
   return rows.reduce((accumulator, row) => {
     accumulator.inputTokens += row.inputTokens;
@@ -634,11 +735,11 @@ function shouldShowBucketLabel(index, total) {
   return index === 0 || index === total - 1 || index % step === 0;
 }
 
-function buildChartSummary(rows, totals, granularity) {
+function buildChartSummary(rows, totals, granularity, sessionCount) {
   if (!rows.length) return "No usage buckets are available for the selected filters.";
   const start = rows[0].bucketStart;
   const end = rows[rows.length - 1].bucketStart;
-  return `${NUMBER_FORMATTER.format(rows.length)} ${granularityLabel(granularity)} bucket${rows.length === 1 ? "" : "s"} from ${formatDateRange(start, end)} with ${formatTokens(totals.totalTokens)} total tokens.`;
+  return `${NUMBER_FORMATTER.format(rows.length)} ${granularityLabel(granularity)} bucket${rows.length === 1 ? "" : "s"} from ${formatDateRange(start, end)} across ${NUMBER_FORMATTER.format(sessionCount)} session${sessionCount === 1 ? "" : "s"} with ${formatTokens(totals.totalTokens)} total tokens.`;
 }
 
 function formatBucketAxisLabel(row, granularity) {
@@ -666,6 +767,31 @@ function formatDateRange(startDate, endDate) {
   const end = parseUtcDateKey(endDate);
   if (!start || !end) return `${startDate} to ${endDate}`;
   return `${FULL_DATE_FORMATTER.format(start)} to ${FULL_DATE_FORMATTER.format(end)}`;
+}
+
+function formatDateTimeRow(row) {
+  if (!row?.date) return "Unknown date";
+  const date = parseUtcDateKey(row.date);
+  if (!date) return row.date;
+  return `${FULL_DATE_FORMATTER.format(date)} · ${row.sessionId ? truncateMiddle(row.sessionId, 14) : "session"}`;
+}
+
+function formatDuration(value) {
+  const totalMs = Math.max(0, Number(value || 0));
+  if (!totalMs) return "unknown";
+  const seconds = Math.round(totalMs / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  if (!minutes) return `${seconds}s`;
+  return `${minutes}m ${remainder}s`;
+}
+
+function truncateMiddle(text, limit) {
+  const value = String(text || "");
+  if (value.length <= limit) return value;
+  const head = Math.max(4, Math.floor((limit - 1) / 2));
+  const tail = Math.max(4, limit - head - 1);
+  return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
 function startOfGranularity(date, granularity) {
@@ -744,11 +870,6 @@ function formatIsoDate(date) {
 
 function addUtcDays(date, days) {
   return new Date(date.getTime() + days * DAY_MS);
-}
-
-function scopeLabel(value) {
-  if (value === "all") return "All scopes";
-  return value === "user" ? "Users" : "Workspace";
 }
 
 function unique(values) {

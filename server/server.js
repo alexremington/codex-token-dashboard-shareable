@@ -5,7 +5,7 @@ const fs = require("node:fs/promises");
 const http = require("node:http");
 const path = require("node:path");
 const { URL } = require("node:url");
-const { buildCodexUsageReport } = require("./codex-usage");
+const { createCodexSessionStore, DEFAULT_SESSION_ROOT } = require("./codex-session-ledger");
 const { buildRuntimeFingerprint, getCheckoutIdentity } = require("../scripts/runtime-fingerprint");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -15,17 +15,24 @@ const PUBLIC_DIR = path.resolve(process.env.CODEX_TOKEN_DASHBOARD_STATIC_DIR || 
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.CODEX_TOKEN_DASHBOARD_PORT || process.env.PORT || 5195);
 const APP_ID = "codex-token-dashboard";
-const FEATURE_VERSION = "codex-token-dashboard-v2";
-const API_CONTRACT_VERSION = "codex-token-dashboard-usage-contract-v1";
+const FEATURE_VERSION = "codex-token-dashboard-v3";
+const API_CONTRACT_VERSION = "codex-token-dashboard-usage-contract-v2";
 const CODEX_ANALYTICS_BASE_URL = process.env.CODEX_ANALYTICS_BASE_URL || "https://api.chatgpt.com/v1/analytics/codex";
 const CODEX_ANALYTICS_API_KEY = String(process.env.CODEX_ANALYTICS_API_KEY || process.env.OPENAI_API_KEY || "").trim();
 const CODEX_USAGE_WORKSPACE_ID = String(process.env.CODEX_USAGE_WORKSPACE_ID || process.env.OPENAI_WORKSPACE_ID || "").trim();
 const CODEX_USAGE_FIXTURE_PATH = String(process.env.CODEX_USAGE_FIXTURE_PATH || "").trim();
 const CODEX_USAGE_SOURCE = String(process.env.CODEX_USAGE_SOURCE || "auto").trim().toLowerCase();
+const CODEX_SESSION_LOG_ROOT = String(process.env.CODEX_SESSION_LOG_ROOT || "").trim() || DEFAULT_SESSION_ROOT;
+const CODEX_USAGE_DB_PATH = String(process.env.CODEX_USAGE_DB_PATH || "").trim();
+const LEDGER_REFRESH_INTERVAL_MS = Math.max(15000, Number(process.env.CODEX_USAGE_REFRESH_INTERVAL_MS || 60000));
 const CHECKOUT_IDENTITY = getCheckoutIdentity(ROOT_DIR);
 const RUNTIME_STATE = buildRuntimeFingerprint({
   featureVersion: FEATURE_VERSION,
   checkoutIdentity: CHECKOUT_IDENTITY
+});
+const sessionStore = createCodexSessionStore({
+  dbPath: CODEX_USAGE_DB_PATH || undefined,
+  sessionRoot: CODEX_SESSION_LOG_ROOT
 });
 
 main().catch((error) => {
@@ -34,10 +41,25 @@ main().catch((error) => {
 });
 
 async function main() {
+  await sessionStore.refresh({ force: false }).catch((error) => {
+    console.error(`Initial Codex session scan failed: ${error.message || error}`);
+  });
+  const refreshTimer = setInterval(() => {
+    sessionStore.refresh({ force: false }).catch((error) => {
+      console.error(`Background Codex session scan failed: ${error.message || error}`);
+    });
+  }, LEDGER_REFRESH_INTERVAL_MS);
+  refreshTimer.unref?.();
+
   const server = http.createServer((request, response) => {
     handleRequest(request, response).catch((error) => {
       sendJson(response, { ok: false, error: { message: error.message || String(error) } }, 500);
     });
+  });
+
+  server.once("close", () => {
+    clearInterval(refreshTimer);
+    sessionStore.close();
   });
 
   server.listen(PORT, HOST, () => {
@@ -58,6 +80,11 @@ async function handleRequest(request, response) {
       checkoutIdentity: RUNTIME_STATE.checkoutIdentity,
       codexUsageDashboard: true,
       codexUsageProxy: true,
+      codexUsageLedger: true,
+      codexUsageSource: "session-ledger",
+      sessionLedgerPath: sessionStore.dbPath,
+      sessionRoot: sessionStore.sessionRoot,
+      lastScanSummary: sessionStore.getLastScanSummary(),
       staticAssetRoot: Boolean(process.env.CODEX_TOKEN_DASHBOARD_STATIC_DIR),
       pid: process.pid,
       port: PORT
@@ -66,16 +93,29 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === "GET" && url.pathname === "/api/codex/usage") {
-    const report = await buildCodexUsageReport({
+    const report = sessionStore.readReport({
       workspaceId: url.searchParams.get("workspaceId") || CODEX_USAGE_WORKSPACE_ID,
       startDate: url.searchParams.get("startDate") || undefined,
       endDate: url.searchParams.get("endDate") || undefined,
       model: url.searchParams.get("model") || "",
-      bucketWidth: url.searchParams.get("bucketWidth") || "day",
-      apiKey: CODEX_ANALYTICS_API_KEY,
-      baseUrl: CODEX_ANALYTICS_BASE_URL,
-      fixturePath: CODEX_USAGE_FIXTURE_PATH,
-      usageSource: CODEX_USAGE_SOURCE
+      originator: url.searchParams.get("originator") || "",
+      sourcePath: url.searchParams.get("sourcePath") || "",
+      bucketWidth: url.searchParams.get("bucketWidth") || "day"
+    });
+    sendJson(response, report);
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/codex/usage/refresh") {
+    await sessionStore.refresh({ force: true });
+    const report = sessionStore.readReport({
+      workspaceId: url.searchParams.get("workspaceId") || CODEX_USAGE_WORKSPACE_ID,
+      startDate: url.searchParams.get("startDate") || undefined,
+      endDate: url.searchParams.get("endDate") || undefined,
+      model: url.searchParams.get("model") || "",
+      originator: url.searchParams.get("originator") || "",
+      sourcePath: url.searchParams.get("sourcePath") || "",
+      bucketWidth: url.searchParams.get("bucketWidth") || "day"
     });
     sendJson(response, report);
     return;

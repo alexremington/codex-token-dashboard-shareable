@@ -5,4 +5,4 @@
 - For committed changes, `npm run check` and `npm run smoke:ui:local` are required.
 - Any user-visible bug fix should add or update a named regression assertion.
 - Keep the server-backed Codex usage proxy free of browser-side API keys.
-- Treat the dashboard as a standalone repo. Do not wire it back into Duplicate Reviewer.
+- Treat the dashboard as a standalone repo and keep it isolated from other apps.

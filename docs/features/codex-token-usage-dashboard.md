@@ -23,6 +23,8 @@ Manifest ID: codex-token-usage-dashboard
 - The dashboard loads a daily Codex usage view that begins on April 1, 2026.
 - The dashboard shows separate values for input, cached input, and output tokens.
 - The dashboard can filter the rendered data by model.
+- The dashboard keeps the Scope and Model controls populated from the full normalized usage dataset, even when a filter is already active.
+- The dashboard does not show the loading and error states at the same time.
 - The dashboard handles empty days, missing model rows, and no-data responses without breaking layout.
 - The dashboard does not invent short-context or long-context values when the source API does not provide them.
 - The data fetch path is server-backed so the API key stays out of browser code.
@@ -46,7 +48,7 @@ Manifest ID: codex-token-usage-dashboard
 ## Test Plan
 
 - Unit or contract checks: `npm run check` must cover the new server route and normalization logic, including the date-range start and token-category totals.
-- Targeted Playwright assertions: smoke should verify the dashboard loads, shows the April 1, 2026 start date, renders token breakdown rows, and applies a model filter without duplicating totals.
+- Targeted Playwright assertions: smoke should verify the dashboard loads, shows the April 1, 2026 start date, renders token breakdown rows, keeps the full Scope and Model option sets visible, and applies a model filter without duplicating totals.
 - Cross-platform checks: confirm the dashboard remains a normal browser page on macOS and Windows, with no platform-specific file paths or launcher behavior.
 - Manual checks: open the dashboard, change the model filter, verify the chart and summary update, and confirm the page still scrolls cleanly when the usage list grows.
 

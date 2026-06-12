@@ -28,7 +28,7 @@
       ],
       "humeDesign": {
         "reviewed": true,
-        "notes": "Compact analytics page with a clear date-range header, summary cards, a daily stacked usage chart, and a small model breakdown table. Keep the dashboard as a standalone repo, separate from Duplicate Reviewer."
+        "notes": "Compact analytics page with a clear date-range header, summary cards, a daily stacked usage chart, and a small model breakdown table. Keep the dashboard as a standalone repo."
       },
       "fixtures": [
         "A deterministic Codex usage payload with at least daily rows from 2026-04-01 onward, at least two models, and token totals for input, cached input, and output.",

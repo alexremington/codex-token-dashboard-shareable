@@ -52,6 +52,7 @@ async function main() {
     assertEqual(health.codexUsageProxy, true, "health codexUsageProxy");
 
     await assertStaticPage(baseUrl);
+    await assertCommandLaunchersExecutable();
     await assertUsageContract(baseUrl);
   } finally {
     await stopProcess(serverProcess);
@@ -86,6 +87,16 @@ async function assertUsageContract(baseUrl) {
   assertEqual(empty.rowCount, 0, "empty filtered rowCount");
 }
 
+async function assertCommandLaunchersExecutable() {
+  const commandFiles = await findCommandFiles(PROJECT_DIR);
+  for (const filePath of commandFiles) {
+    const stat = await fs.stat(filePath);
+    if ((stat.mode & 0o111) !== 0o111) {
+      throw new Error(`Launcher is not executable: ${path.relative(PROJECT_DIR, filePath)}. Run npm run prepare or reinstall to repair permissions.`);
+    }
+  }
+}
+
 function assertEqual(actual, expected, label) {
   if (actual !== expected) {
     throw new Error(`${label} mismatch: expected ${expected}, got ${actual}`);
@@ -104,6 +115,27 @@ function captureProcessLogs(processHandle) {
   processHandle.stdout.on("data", (chunk) => append("stdout", chunk));
   processHandle.stderr.on("data", (chunk) => append("stderr", chunk));
   return lines;
+}
+
+async function findCommandFiles(rootDir) {
+  const results = [];
+  await walk(rootDir, results);
+  return results;
+}
+
+async function walk(currentDir, results) {
+  const entries = await fs.readdir(currentDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === ".git" || entry.name === "node_modules") continue;
+      await walk(fullPath, results);
+      continue;
+    }
+    if (entry.isFile() && entry.name.endsWith(".command")) {
+      results.push(fullPath);
+    }
+  }
 }
 
 async function waitForHealth(baseUrl, logs) {

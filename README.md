@@ -19,6 +19,8 @@ npm start
 
 Then open `http://127.0.0.1:5195` or use `npm run launch`.
 
+`npm install` also repairs executable bits on Mac launcher `.command` files through the repo `prepare` script.
+
 ## Validate
 
 ```bash

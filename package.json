@@ -7,6 +7,7 @@
     "check": "node scripts/check-server-contracts.js",
     "check:features": "node scripts/check-server-contracts.js",
     "check:windows": "node scripts/check-windows.js",
+    "prepare": "node scripts/ensure-command-files-executable.js",
     "launch": "node scripts/launch-local-app.js",
     "setup:playwright": "node vendor/managed-app/scripts/setup-shared-playwright.js",
     "smoke:ui": "node tests/playwright-smoke.js",

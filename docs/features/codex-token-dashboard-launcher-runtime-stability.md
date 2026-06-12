@@ -14,7 +14,7 @@ Manifest ID: codex-token-dashboard-launcher-runtime-stability
 - The launcher must start the dashboard server in a way that survives the shell process exiting.
 - Restarting the dashboard must leave a listening server on the configured port after the launcher script finishes.
 - The launcher should continue to use the current checkout's `public/` directory and contract checks.
-- The health endpoint must expose a runtime fingerprint derived from the current feature version and checkout identity.
+- The health endpoint must expose a runtime fingerprint derived from the current feature version and checkout identity, including uncommitted working tree state.
 - The restart launcher must detect a stale runtime on the selected port, stop it, and relaunch the current checkout instead of opening old code.
 - The behavior must be consistent with the macOS `.command` path and the direct `npm run launch` path.
 

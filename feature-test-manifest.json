@@ -1,7 +1,7 @@
 {
   "version": 1,
   "app": "codex-token-dashboard",
-  "updatedAt": "2026-06-12T13:28:16.000Z",
+  "updatedAt": "2026-06-12T13:48:58.000Z",
   "features": [
     {
       "id": "codex-token-dashboard-launcher-runtime-stability",
@@ -14,7 +14,7 @@
         "The launcher must detach the server process so the live dashboard survives shell exit.",
         "Restarting the dashboard must leave a listening server on the configured port after the launcher script exits.",
         "The launcher should continue to use the current checkout's public assets and health checks.",
-        "The health endpoint must expose a runtime fingerprint derived from the current feature version and checkout identity.",
+        "The health endpoint must expose a runtime fingerprint derived from the current feature version and checkout identity, including uncommitted working tree state.",
         "The restart launcher must detect a stale runtime on the selected port, stop it, and relaunch the current checkout instead of opening old code."
       ],
       "acceptanceCriteria": [
@@ -42,7 +42,7 @@
         "A stale runtime on the same port can silently open old code unless the launcher checks the runtime fingerprint."
       ],
       "createdAt": "2026-06-12T09:00:00.000Z",
-      "updatedAt": "2026-06-12T13:28:16.000Z"
+      "updatedAt": "2026-06-12T13:48:58.000Z"
     },
     {
       "id": "codex-token-usage-dashboard",

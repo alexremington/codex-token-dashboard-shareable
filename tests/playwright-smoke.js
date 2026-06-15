@@ -36,6 +36,7 @@ async function main() {
     await assertDashboardLoaded(page);
     await assertGranularityModes(page);
     await assertSessionExplorerHighlightsJuneSpike(page);
+    await assertSessionExplorerRespondsToFilters(page);
     await assertRefreshAddsNewSession(page);
     const reachability = await visibleInteractiveReachability(page);
     if (reachability.broken.length) {
@@ -174,10 +175,32 @@ async function assertSessionExplorerHighlightsJuneSpike(page) {
   }
 }
 
+async function assertSessionExplorerRespondsToFilters(page) {
+  await setDateInput(page, "#usageStartDate", "2026-04-01");
+  await setDateInput(page, "#usageEndDate", "2026-06-15");
+  await waitForChartState(page, {
+    bucketCount: "76",
+    totalTokens: "16020",
+    zeroBucketCount: "68"
+  });
+
+  await page.locator("#usageModelSelect").selectOption("gpt-5.4 mini low");
+  await page.waitForFunction(() => {
+    const summary = document.querySelector("#usageExplorerSummary");
+    return Boolean(summary && summary.textContent && summary.textContent.includes("1 visible session"));
+  }, null, { timeout: 10000 });
+
+  await assertTextContains(page, "#usageSessionCount", "1 session");
+  await assertTextContains(page, "#usageExplorerSummary", "1 visible session");
+  await assertTextContains(page, "#usageExplorerMonths .usage-explorer-item", "May 2026");
+  await assertTextContains(page, "#usageExplorerDays .usage-explorer-item", "May 2, 2026");
+}
+
 async function assertRefreshAddsNewSession(page) {
   await appendNewSessionFixture();
   await setDateInput(page, "#usageStartDate", "2026-04-01", false);
   await setDateInput(page, "#usageEndDate", "2026-05-20", false);
+  await page.locator("#usageModelSelect").selectOption("");
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
 
   await waitForChartState(page, {

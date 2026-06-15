@@ -23,6 +23,7 @@ const DEFAULT_START_DATE = "2026-04-01";
 const DEFAULT_GRANULARITY = "day";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SVG_NS = "http://www.w3.org/2000/svg";
+const sessionExplorerApi = globalThis.CodexSessionExplorer;
 
 const els = {
   refreshButton: document.getElementById("refreshButton"),
@@ -45,6 +46,13 @@ const els = {
   usageErrorMessage: document.getElementById("usageErrorMessage"),
   usageLoadingState: document.getElementById("usageLoadingState"),
   usageRetryButton: document.getElementById("usageRetryButton"),
+  usageExplorerPanel: document.getElementById("usageExplorerPanel"),
+  usageExplorerSummary: document.getElementById("usageExplorerSummary"),
+  usageExplorerWindow: document.getElementById("usageExplorerWindow"),
+  usageExplorerMonthCount: document.getElementById("usageExplorerMonthCount"),
+  usageExplorerDayCount: document.getElementById("usageExplorerDayCount"),
+  usageExplorerMonths: document.getElementById("usageExplorerMonths"),
+  usageExplorerDays: document.getElementById("usageExplorerDays"),
   usageModelRows: document.getElementById("usageModelRows"),
   usageModelCount: document.getElementById("usageModelCount"),
   usageSessionRows: document.getElementById("usageSessionRows"),
@@ -204,6 +212,7 @@ function renderReport() {
   const modelRows = groupModelRows(visibleRows);
   const totals = sumRows(visibleRows);
   const sessions = sortSessions(visibleRows);
+  const explorer = sessionExplorerApi.buildSessionExplorer(visibleRows, dailyRows);
   const bucketLabel = bucketLabelFor(state.granularity);
 
   els.usageSourcePill.textContent = `Source: ${report.source === "api" ? "live API" : "local session ledger"}`;
@@ -224,6 +233,7 @@ function renderReport() {
 
   renderSummaryCards(totals, chartRows.length, modelRows.length, report);
   renderUsageChart(chartRows, totals, state.granularity);
+  renderSessionExplorer(explorer);
   renderModelRows(modelRows);
   renderSessionRows(sessions);
   updateEmptyState(visibleRows.length === 0);
@@ -287,6 +297,47 @@ function renderSessionRows(rows) {
         </div>
       `;
       return article;
+    })
+  );
+}
+
+function renderSessionExplorer(explorer) {
+  if (!els.usageExplorerMonths || !els.usageExplorerDays) return;
+
+  els.usageExplorerMonthCount.textContent = `${NUMBER_FORMATTER.format(explorer.months.length)} month${explorer.months.length === 1 ? "" : "s"}`;
+  els.usageExplorerDayCount.textContent = `${NUMBER_FORMATTER.format(explorer.days.length)} day${explorer.days.length === 1 ? "" : "s"}`;
+  els.usageExplorerWindow.textContent = explorer.window
+    ? `Densest ${explorer.window.length}-day window: ${formatDateRange(explorer.window.startDate, explorer.window.endDate)} · ${NUMBER_FORMATTER.format(explorer.window.sessionCount)} session${explorer.window.sessionCount === 1 ? "" : "s"}`
+    : "No session window available for the selected range.";
+  if (els.usageExplorerSummary) {
+    els.usageExplorerSummary.textContent = explorer.totalSessions
+      ? `Review the busiest session periods from ${NUMBER_FORMATTER.format(explorer.totalSessions)} visible session${explorer.totalSessions === 1 ? "" : "s"}.`
+      : "No visible sessions match the current filters.";
+  }
+
+  els.usageExplorerMonths.replaceChildren(
+    ...explorer.months.map((entry) => {
+      const button = createExplorerButton({
+        label: formatMonthKey(entry.key),
+        detail: `${NUMBER_FORMATTER.format(entry.count)} session${entry.count === 1 ? "" : "s"}`,
+        type: "month",
+        value: entry.key,
+        ariaLabel: `Show ${formatMonthKey(entry.key)}`
+      });
+      return button;
+    })
+  );
+
+  els.usageExplorerDays.replaceChildren(
+    ...explorer.days.map((entry) => {
+      const button = createExplorerButton({
+        label: formatDayKey(entry.key),
+        detail: `${NUMBER_FORMATTER.format(entry.count)} session${entry.count === 1 ? "" : "s"}`,
+        type: "day",
+        value: entry.key,
+        ariaLabel: `Show ${formatDayKey(entry.key)}`
+      });
+      return button;
     })
   );
 }
@@ -434,6 +485,7 @@ function updateEmptyState(isEmpty) {
   els.usageDailyScroll.hidden = isEmpty;
   els.usageModelRows.hidden = isEmpty;
   if (els.usageSessionRows) els.usageSessionRows.hidden = isEmpty;
+  if (els.usageExplorerPanel) els.usageExplorerPanel.hidden = isEmpty;
   els.usageEmptyState.hidden = !isEmpty;
   els.usageErrorState.hidden = true;
 }
@@ -468,6 +520,7 @@ function updateLoadingState() {
     els.usageDailyScroll.hidden = true;
     els.usageModelRows.hidden = true;
     if (els.usageSessionRows) els.usageSessionRows.hidden = true;
+    if (els.usageExplorerPanel) els.usageExplorerPanel.hidden = true;
   }
 }
 
@@ -480,6 +533,7 @@ function showError(error) {
   els.usageDailyScroll.hidden = true;
   els.usageModelRows.hidden = true;
   if (els.usageSessionRows) els.usageSessionRows.hidden = true;
+  if (els.usageExplorerPanel) els.usageExplorerPanel.hidden = true;
   updateLoadingState();
 }
 
@@ -767,6 +821,61 @@ function formatDateRange(startDate, endDate) {
   const end = parseUtcDateKey(endDate);
   if (!start || !end) return `${startDate} to ${endDate}`;
   return `${FULL_DATE_FORMATTER.format(start)} to ${FULL_DATE_FORMATTER.format(end)}`;
+}
+
+function formatMonthKey(value) {
+  const date = parseUtcDateKey(`${String(value || "").slice(0, 7)}-01`);
+  return date ? MONTH_LABEL_FORMATTER.format(date) : String(value || "");
+}
+
+function formatDayKey(value) {
+  const date = parseUtcDateKey(value);
+  return date ? FULL_DATE_FORMATTER.format(date) : String(value || "");
+}
+
+function createExplorerButton({ label, detail, type, value, ariaLabel }) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "usage-explorer-item";
+  button.dataset.rangeType = type;
+  button.dataset.rangeValue = value;
+  button.setAttribute("aria-label", ariaLabel || label);
+  button.innerHTML = `
+    <span class="usage-explorer-item-label">${escapeHtml(label)}</span>
+    <span class="usage-explorer-item-detail">${escapeHtml(detail)}</span>
+  `;
+  button.addEventListener("click", () => {
+    if (type === "month") {
+      setExplorerRangeForMonth(value);
+      return;
+    }
+    setExplorerRangeForDay(value);
+  });
+  return button;
+}
+
+function setExplorerRangeForDay(dayKey) {
+  const normalized = normalizeDateInput(dayKey, DEFAULT_START_DATE);
+  if (!normalized) return;
+  clearTimeout(pendingLoad);
+  pendingLoad = 0;
+  els.usageStartDate.value = normalized;
+  els.usageEndDate.value = normalized;
+  loadReport().catch((error) => showError(error));
+}
+
+function setExplorerRangeForMonth(monthKey) {
+  const normalizedMonth = String(monthKey || "").slice(0, 7);
+  const startDate = normalizeDateInput(`${normalizedMonth}-01`, DEFAULT_START_DATE);
+  if (!startDate) return;
+  const monthDate = parseUtcDateKey(startDate);
+  if (!monthDate) return;
+  const endDate = formatIsoDate(new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() + 1, 0)));
+  clearTimeout(pendingLoad);
+  pendingLoad = 0;
+  els.usageStartDate.value = startDate;
+  els.usageEndDate.value = endDate;
+  loadReport().catch((error) => showError(error));
 }
 
 function formatDateTimeRow(row) {

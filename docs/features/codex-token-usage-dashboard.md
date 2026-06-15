@@ -21,6 +21,9 @@ Manifest ID: codex-token-usage-dashboard
 - Make ingestion automatic on startup and on a short polling interval, with an explicit manual refresh action for rescans.
 - Keep live Codex Analytics API support separate and opt-in so it cannot be mistaken for the primary source of usage history.
 - Label daily buckets in UTC so the displayed day does not shift backward in negative-offset time zones.
+- Add a compact, read-only session history explorer that highlights dense months and days derived from the current usage rows.
+- Keep the explorer client-side only, with no new server endpoint or separate index.
+- Make month and day entries actionable so the dashboard can jump the date controls to the selected slice and reload the existing report.
 
 ## Acceptance Criteria
 
@@ -37,6 +40,10 @@ Manifest ID: codex-token-usage-dashboard
 - The dashboard handles empty days, missing session metadata, and no-data responses without breaking layout.
 - The dashboard does not invent short-context or long-context values when the source log does not provide them.
 - The data fetch path is server-backed so the browser never reads session files or API keys directly.
+- The dashboard shows a session history explorer with top months, top days, and a one-line densest-window callout.
+- The explorer’s top month reflects the densest month in the current report slice.
+- Clicking a month updates the date controls to that month, reloads the report, and keeps the chart and session list synchronized with the selected slice.
+- Clicking a day updates the date controls to that day, reloads the report, and narrows the visible results to that day.
 
 ## Hume Design Direction
 
@@ -52,9 +59,10 @@ Manifest ID: codex-token-usage-dashboard
 
 1. Add a session ingestion and SQLite ledger layer on the server.
 2. Build browser-side UTC rollups for day, week, and month buckets from the stored session rows.
-3. Keep the stacked area chart and summary cards aligned with the current model, date range, and granularity.
-4. Update the Playwright smoke assertions for the new session-history behavior and refresh flow.
-5. Refresh layout and spacing rules so the chart and session breakdown remain legible without hidden overflow.
+3. Add a browser-side session history explorer derived from the current report rows.
+4. Keep the stacked area chart and summary cards aligned with the current model, date range, and granularity.
+5. Update the Playwright smoke assertions for the new session-history behavior and refresh flow.
+6. Refresh layout and spacing rules so the chart, explorer, and session breakdown remain legible without hidden overflow.
 
 ## Fixtures
 
@@ -66,6 +74,7 @@ Manifest ID: codex-token-usage-dashboard
 
 - Unit or contract checks: `npm run check` must cover the session parser, deduplication, refresh behavior, and the date-range totals.
 - Targeted Playwright assertions: smoke should verify the dashboard loads, shows the April 1, 2026 start date, renders a continuous stacked daily timeline, and reflects a newly added session after refresh.
+- Targeted Playwright assertions: smoke should verify the explorer renders, surfaces the June spike, and that clicking a dense day updates the date controls and filtered results.
 - Cross-platform checks: confirm the dashboard remains a normal browser page on macOS and Windows, with no platform-specific file paths or launcher behavior.
 - Manual checks: open the dashboard, change the model filter, verify the chart and summary update, and confirm the page still scrolls cleanly when the session list grows.
 
@@ -82,3 +91,4 @@ Manifest ID: codex-token-usage-dashboard
 - Verify the `/api/codex/usage` response still contains rows after `2026-04-03` for the same range.
 - Confirm whether the browser is hiding later days because of stale session ingestion, a SQLite dedupe bug, or a client-side filter/timeline regression.
 - Add or update a named smoke assertion that fails before the fix and proves the selected range renders past `2026-04-03`.
+- Add a named smoke assertion that fails before the fix and proves the explorer exposes the June 2026 density spike and updates the date inputs on click.

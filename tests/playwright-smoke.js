@@ -35,6 +35,7 @@ async function main() {
     await page.locator("#usageStartDate").waitFor({ state: "visible", timeout: 10000 });
     await assertDashboardLoaded(page);
     await assertGranularityModes(page);
+    await assertSessionExplorerHighlightsJuneSpike(page);
     await assertRefreshAddsNewSession(page);
     const reachability = await visibleInteractiveReachability(page);
     if (reachability.broken.length) {
@@ -124,8 +125,58 @@ async function assertGranularityModes(page) {
   await clickGranularity(page, "Day", { bucketCount: String(EXPECTED_INITIAL_BUCKETS), zeroBucketCount: String(EXPECTED_INITIAL_ZERO_BUCKETS), totalTokens: String(EXPECTED_INITIAL_TOTAL) });
 }
 
+async function assertSessionExplorerHighlightsJuneSpike(page) {
+  await setDateInput(page, "#usageStartDate", "2026-04-01");
+  await setDateInput(page, "#usageEndDate", "2026-06-15");
+  await waitForChartState(page, {
+    bucketCount: "76",
+    totalTokens: "16020",
+    zeroBucketCount: "68"
+  });
+
+  await assertTextContains(page, "#usageExplorerSummary", "13 visible sessions");
+  await assertTextContains(page, "#usageExplorerWindow", "Jun 8, 2026 to Jun 12, 2026");
+  await assertTextContains(page, "#usageExplorerMonths .usage-explorer-item", "Jun 2026");
+  await assertTextContains(page, "#usageExplorerMonths .usage-explorer-item", "10 sessions");
+  await assertTextContains(page, "#usageExplorerDays .usage-explorer-item", "Jun 8, 2026");
+
+  await page.getByRole("button", { name: /Jun 2026/, exact: false }).click();
+  await waitForChartState(page, {
+    bucketCount: "30",
+    totalTokens: "12000",
+    zeroBucketCount: "25"
+  });
+
+  const monthStart = await page.locator("#usageStartDate").inputValue();
+  const monthEnd = await page.locator("#usageEndDate").inputValue();
+  if (monthStart !== "2026-06-01" || monthEnd !== "2026-06-30") {
+    throw new Error(`Expected the month click to set June 2026, got ${monthStart} to ${monthEnd}`);
+  }
+
+  await assertTextContains(page, "#usageExplorerWindow", "Jun 8, 2026 to Jun 12, 2026");
+
+  await page.locator("#usageExplorerDays .usage-explorer-item").first().click();
+  await waitForChartState(page, {
+    bucketCount: "1",
+    totalTokens: "2400",
+    zeroBucketCount: "0"
+  });
+
+  const dayStart = await page.locator("#usageStartDate").inputValue();
+  const dayEnd = await page.locator("#usageEndDate").inputValue();
+  if (dayStart !== "2026-06-08" || dayEnd !== "2026-06-08") {
+    throw new Error(`Expected the day click to set a single day, got ${dayStart} to ${dayEnd}`);
+  }
+
+  const sessionCount = await page.locator("#usageSessionCount").textContent();
+  if (!String(sessionCount || "").includes("2 sessions")) {
+    throw new Error(`Expected the day click to narrow the results to 2 sessions, got ${sessionCount}`);
+  }
+}
+
 async function assertRefreshAddsNewSession(page) {
   await appendNewSessionFixture();
+  await setDateInput(page, "#usageStartDate", "2026-04-01", false);
   await setDateInput(page, "#usageEndDate", "2026-05-20", false);
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
 
@@ -223,6 +274,13 @@ async function assertSummaryValue(page, key, expected) {
   const actual = Number(String(text || "").replace(/[^\d]/g, ""));
   if (actual !== expected) {
     throw new Error(`Expected summary ${key} to be ${expected}, got ${text}`);
+  }
+}
+
+async function assertTextContains(page, selector, expectedText) {
+  const text = await page.locator(selector).first().textContent();
+  if (!String(text || "").includes(expectedText)) {
+    throw new Error(`Expected ${selector} to include "${expectedText}", got ${text}`);
   }
 }
 

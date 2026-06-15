@@ -102,6 +102,35 @@
           </div>
         </section>
 
+        <section class="panel" aria-label="Session history explorer" id="usageExplorerPanel">
+          <div class="section-header usage-explorer-header">
+            <div class="usage-explorer-title">
+              <span class="section-kicker">Session explorer</span>
+              <h3>Dense months and days</h3>
+              <p class="section-meta" id="usageExplorerSummary">
+                Find the busiest session stretches, then jump the date controls to that slice.
+              </p>
+            </div>
+            <p class="usage-explorer-callout" id="usageExplorerWindow">No session window selected yet.</p>
+          </div>
+          <div class="usage-explorer-grid">
+            <div class="usage-explorer-column">
+              <div class="usage-explorer-column-header">
+                <h4>Top months</h4>
+                <span class="section-meta" id="usageExplorerMonthCount">0 months</span>
+              </div>
+              <div id="usageExplorerMonths" class="usage-explorer-list"></div>
+            </div>
+            <div class="usage-explorer-column">
+              <div class="usage-explorer-column-header">
+                <h4>Top days</h4>
+                <span class="section-meta" id="usageExplorerDayCount">0 days</span>
+              </div>
+              <div id="usageExplorerDays" class="usage-explorer-list"></div>
+            </div>
+          </div>
+        </section>
+
         <section class="panel" aria-label="Session history">
           <div class="section-header">
             <div>
@@ -125,6 +154,7 @@
         </section>
       </main>
     </div>
+    <script src="session-explorer.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

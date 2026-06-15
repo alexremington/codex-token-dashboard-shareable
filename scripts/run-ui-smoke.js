@@ -128,6 +128,47 @@ async function writeSmokeSessionFixtures(sessionRoot) {
     timeToFirstTokenMs: 210,
     lastMessage: "Verified the historical usage ledger."
   }), "utf8");
+
+  const juneSpikeSessions = [
+    { file: "session-d.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea020", timestamp: "2026-06-08T10:15:00.000Z", originator: "codex-cli" },
+    { file: "session-e.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea021", timestamp: "2026-06-08T15:45:00.000Z", originator: "codex-tui" },
+    { file: "session-f.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea022", timestamp: "2026-06-09T10:15:00.000Z", originator: "codex-cli" },
+    { file: "session-g.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea023", timestamp: "2026-06-09T15:45:00.000Z", originator: "codex-tui" },
+    { file: "session-h.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea024", timestamp: "2026-06-10T10:15:00.000Z", originator: "codex-cli" },
+    { file: "session-i.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea025", timestamp: "2026-06-10T15:45:00.000Z", originator: "codex-tui" },
+    { file: "session-j.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea026", timestamp: "2026-06-11T10:15:00.000Z", originator: "codex-cli" },
+    { file: "session-k.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea027", timestamp: "2026-06-11T15:45:00.000Z", originator: "codex-tui" },
+    { file: "session-l.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea028", timestamp: "2026-06-12T10:15:00.000Z", originator: "codex-cli" },
+    { file: "session-m.jsonl", sessionId: "019ebc40-3560-77f2-82d0-4692b1fea029", timestamp: "2026-06-12T15:45:00.000Z", originator: "codex-tui" }
+  ];
+
+  await Promise.all(juneSpikeSessions.map((session) => fs.writeFile(
+    path.join(sessionRoot, "nested", session.file),
+    createCompletedCodexSessionFixture({
+      sessionId: session.sessionId,
+      parentThreadId: "019ebc2d-2f07-77c3-a745-32901f2e040d",
+      timestamp: session.timestamp,
+      originator: session.originator,
+      cliVersion: "0.139.0",
+      model: "gpt-5.4 medium",
+      firstTokens: {
+        input_tokens: 500,
+        cached_input_tokens: 100,
+        output_tokens: 100,
+        total_tokens: 700
+      },
+      finalTokens: {
+        input_tokens: 900,
+        cached_input_tokens: 150,
+        output_tokens: 150,
+        total_tokens: 1200
+      },
+      durationMs: 940,
+      timeToFirstTokenMs: 220,
+      lastMessage: "Captured the June density spike."
+    }),
+    "utf8"
+  )));
 }
 
 function getFreePort() {

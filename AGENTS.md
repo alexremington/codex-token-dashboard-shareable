@@ -1,5 +1,6 @@
 # Codex Token Dashboard
 
+- Treat this repo as private-only with `main` as the only active branch.
 - Keep the UI clean and readable, with generous spacing and standard controls.
 - Use the repository Playwright smoke harness for browser validation.
 - For committed changes, `npm run check` and `npm run smoke:ui:local` are required.

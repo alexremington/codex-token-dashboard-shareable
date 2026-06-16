@@ -62,4 +62,3 @@ Present daily Codex token usage as one continuous stacked timeline, not as a set
 - Compact analytics workspace, not a dashboard of large tiles.
 - Visible labels for every control and chart section.
 - Standard controls only: date inputs, select, button, and table-like rows.
-

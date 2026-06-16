@@ -17,4 +17,3 @@ Make `/Users/aremington/codex-workspace/apps/codex-token-dashboard` the only sup
 - Add a regression that proves a copied launcher fails outside the canonical checkout.
 - Remove the stale OneDrive `.env` source-of-truth override.
 - Verify the canonical checkout with `npm run check` and `npm run smoke:ui:local`.
-

@@ -64,4 +64,3 @@ Show token usage as a stacked time series, with total usage on the vertical axis
 - High contrast, minimal decoration, analytical first.
 - The chart should feel like a trend view, not a KPI card.
 - Use visible axes or labels so peaks and troughs are obvious.
-

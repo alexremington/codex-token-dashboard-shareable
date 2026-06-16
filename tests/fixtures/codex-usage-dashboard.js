@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const SESSION_FIXTURE_PATH = path.join(__dirname, "codex-session-sample.jsonl");
+const SESSION_FIXTURE_PATH = path.join(__dirname, "usage-sample.jsonl");
 
 function codexUsageDashboardSmokeFixture() {
   return fs.readFileSync(SESSION_FIXTURE_PATH, "utf8");
@@ -15,7 +15,7 @@ function createCompletedCodexSessionFixture({
   sessionId,
   parentThreadId = sessionId,
   timestamp,
-  cwd = "/Users/aremington/codex-workspace",
+  cwd = "/workspace/codex-token-dashboard",
   originator = "codex-tui",
   cliVersion = "0.139.0",
   threadSource = "subagent",
@@ -68,7 +68,7 @@ function createCompletedCodexSessionFixture({
       payload: {
         turn_id: sessionId,
         cwd,
-        workspace_roots: ["/Users/aremington/codex-workspace"],
+        workspace_roots: ["/workspace/codex-token-dashboard"],
         current_date: completionIso.slice(0, 10),
         timezone: "America/New_York",
         approval_policy: "never",

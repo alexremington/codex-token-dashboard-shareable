@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
 const childProcess = require("node:child_process");
+const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 
 const PROJECT_DIR = path.resolve(__dirname, "..");
-const CANONICAL_PROJECT_DIR = path.resolve("/Users/aremington/codex-workspace/apps/codex-token-dashboard");
 const APP_ID = "codex-token-dashboard";
 const APP_NAME = "Codex Token Dashboard";
 const SERVER_SCRIPT = path.join("server", "server.js");
@@ -69,10 +69,16 @@ async function main() {
 }
 
 function assertCanonicalCheckout(projectDir) {
-  if (projectDir === CANONICAL_PROJECT_DIR) return;
+  const requiredMarkers = [
+    path.join(projectDir, "package.json"),
+    path.join(projectDir, "vendor", "managed-app", "scripts", "platform.js"),
+    path.join(projectDir, "server", "server.js"),
+    path.join(projectDir, "scripts", "runtime-fingerprint.js")
+  ];
+  if (requiredMarkers.every((filePath) => fs.existsSync(filePath))) return;
 
   throw new Error(
-    `This launcher only runs from the canonical checkout at ${CANONICAL_PROJECT_DIR}. ` +
+    `This launcher only runs from the canonical checkout for this repo. ` +
     `Current checkout: ${projectDir}.`
   );
 }

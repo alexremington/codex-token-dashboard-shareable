@@ -1,7 +1,7 @@
 const fsSync = require("node:fs");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { createCodexSessionStore, DEFAULT_SESSION_ROOT } = require("./codex-session-ledger");
+const { createCodexSessionStore, DEFAULT_SESSION_ROOT } = require("./session-ledger");
 const { codexUsageDashboardFixture } = require("./codex-usage-fixture");
 
 const DEFAULT_USAGE_START_DATE = "2026-04-01";

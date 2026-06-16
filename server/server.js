@@ -7,11 +7,9 @@ const path = require("node:path");
 const { URL } = require("node:url");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
-const CANONICAL_ROOT_DIR = path.resolve("/Users/aremington/codex-workspace/apps/codex-token-dashboard");
-
 assertCanonicalCheckout(ROOT_DIR);
 
-const { createCodexSessionStore, DEFAULT_SESSION_ROOT } = require("./codex-session-ledger");
+const { createCodexSessionStore, DEFAULT_SESSION_ROOT } = require("./session-ledger");
 const { buildRuntimeFingerprint, getCheckoutIdentity } = require("../scripts/runtime-fingerprint");
 
 loadDotEnv(path.join(ROOT_DIR, ".env"));
@@ -73,10 +71,16 @@ async function main() {
 }
 
 function assertCanonicalCheckout(rootDir) {
-  if (rootDir === CANONICAL_ROOT_DIR) return;
+  const requiredMarkers = [
+    path.join(rootDir, "package.json"),
+    path.join(rootDir, "vendor", "managed-app", "scripts", "platform.js"),
+    path.join(rootDir, "server", "server.js"),
+    path.join(rootDir, "scripts", "runtime-fingerprint.js")
+  ];
+  if (requiredMarkers.every((filePath) => fsSync.existsSync(filePath))) return;
 
   throw new Error(
-    `This server only runs from the canonical checkout at ${CANONICAL_ROOT_DIR}. ` +
+    `This server only runs from the canonical checkout for this repo. ` +
     `Current checkout: ${rootDir}.`
   );
 }

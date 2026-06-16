@@ -2,7 +2,7 @@
 
 ## Proposal
 
-Make `/Users/aremington/codex-workspace/apps/codex-token-dashboard` the only supported working copy for the dashboard runtime.
+Make the workspace checkout for this repo the only supported working copy for the dashboard runtime.
 
 ## Capability Spec
 

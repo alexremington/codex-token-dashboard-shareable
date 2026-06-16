@@ -28,7 +28,7 @@ Only prepare a public-safe snapshot intentionally, after reviewing local paths, 
 ## Never Commit
 
 - Exported usage data.
-- Real token values, access tokens, or secrets.
+- Real credential values or sensitive data.
 - Personal machine paths.
 - OneDrive sync-state files.
 - `dist/`, `data/`, `logs/`, `backups/`, `node_modules/`, or generated browser/test artifacts.

@@ -1,11 +1,13 @@
 # Maintenance
 
-This repo uses `main` as the active working branch today, with public-safe sharing handled deliberately from the same source ref when needed.
+This repo uses `main` for private work and `shareable` for public-safe publication.
 
 ## Branches And Remotes
 
 - `main`: active working branch for implementation, releases, and teammate handoff.
+- `shareable`: vetted public-safe source branch.
 - `origin`: private GitHub repo.
+- `public`: public mirror repo.
 
 The private repo currently cannot use branch protection or rulesets without a GitHub plan upgrade, so local checks and deliberate push commands matter. If private protection becomes available, require `Repository checks` and `UI smoke test`.
 
@@ -16,12 +18,12 @@ git switch main
 npm run check
 git add .
 git commit -m "Describe the change"
-git push
+git push origin main
 ```
 
 ## Public-Safe Review
 
-Only prepare a public-safe snapshot intentionally, after reviewing local paths, usage data, and generated output. Run `npm run check:shareable` on the intended ref before sharing a mirrored artifact.
+Only prepare a public-safe snapshot intentionally, after reviewing local paths, usage data, and generated output. Create or update `shareable` from validated `main`, run `npm run check:shareable -- shareable`, then publish the vetted branch to the mirror.
 
 ## Never Commit
 

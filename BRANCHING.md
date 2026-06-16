@@ -1,15 +1,11 @@
 # Branching Workflow
 
-This repo uses `main` for day-to-day work today. The live remote currently exposes only `origin/main`.
+This repo uses a private/public split:
 
-## Branches
-
-- `main`: the active branch for implementation, release prep, and teammate handoff.
-
-If this repo later introduces a public-safe branch, use the same pattern as Duplicate Reviewer:
-
-- `shareable`: public-safe source branch.
-- `public`: public mirror remote.
+- `main`: private working branch, tracked by `origin/main`.
+- `shareable`: public-safe source branch, tracked by `origin/shareable`.
+- `origin`: private GitHub repo.
+- `public`: public mirror repo.
 
 ## Normal Work
 
@@ -20,12 +16,23 @@ git switch main
 npm run check
 git add .
 git commit -m "Describe the change"
-git push
+git push origin main
 ```
 
-## Public-Safe Review
+## Public-Safe Publishing
 
-If a public-safe snapshot is needed, prepare it deliberately from `main` and run `npm run check:shareable` on the intended ref before sharing it.
+When a change is ready to mirror:
+
+```bash
+git switch main
+git branch -f shareable main
+git switch shareable
+npm run check:shareable -- shareable
+git push origin main shareable
+git push public shareable:main
+```
+
+Keep the `public` remote updated only from the validated `shareable` tip. Do not push ad hoc commits directly to `public`.
 
 ## Releases
 

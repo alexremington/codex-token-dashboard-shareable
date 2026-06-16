@@ -6,6 +6,7 @@
   "scripts": {
     "check": "node scripts/check-server-contracts.js",
     "check:features": "node scripts/check-server-contracts.js",
+    "check:shareable": "scripts/scan-public-safe.sh",
     "check:windows": "node scripts/check-windows.js",
     "prepare": "node scripts/ensure-command-files-executable.js",
     "launch": "node scripts/launch-local-app.js",
